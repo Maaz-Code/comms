@@ -4,10 +4,12 @@ import { Fragment, useEffect, useRef, useState } from "react";
 import { recipientOptions } from "../utils/chat.mjs";
 import { useChats } from "./ChatSession";
 
-function SectionTitle({ index, recentCount }) {
+function SectionTitle({ index }) {
+    const { draftCount, recentCount } = useChats();
     let title;
-    if (index === 0) title = recentCount ? "Recent conversations" : "Your conversations";
-    else if (index === recentCount) title = "Other conversations";
+    if (index === 0 && draftCount) title = "Drafts";
+    else if (index === draftCount) title = recentCount ? "Recent conversations" : "Your conversations";
+    else if (index === draftCount + recentCount) title = "Other conversations";
     else return null;
 
     return <Text role="presentation" px={4} pt={2} fontSize="sm" fontWeight="medium" color="fg.muted">{title}</Text>;
@@ -34,7 +36,7 @@ function RecipientDetails({ option, term }) {
 }
 
 export default function NewChat({ email, inputRef, onClose, onSelect }) {
-    const { chats, recentCount } = useChats();
+    const { chats } = useChats();
     const [input, setInput] = useState("");
     const [index, setIndex] = useState(-1);
     const [error, setError] = useState("");
@@ -132,7 +134,7 @@ export default function NewChat({ email, inputRef, onClose, onSelect }) {
             <Box id="chat-options" role="listbox" aria-label="Recipients" overflowY="auto" flex={1}>
                 {options.map((option, i) => (
                     <Fragment key={option.id || option.recipient}>
-                        {!term && <SectionTitle index={i} recentCount={recentCount} />}
+                        {!term && <SectionTitle index={i} />}
                         <Flex role="option" id={`chat-option-${i}`} aria-selected={active === i}
                             ref={active === i ? highlighted : null}
                             align="center" gap={3} px={4} py={3} cursor="pointer"

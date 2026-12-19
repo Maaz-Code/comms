@@ -48,7 +48,7 @@ function ProfileHeader({ user }) {
 }
 
 function ChatList({ activeChatId }) {
-    const { chats, loading, error, rememberChat } = useChats();
+    const { chats, loading, error } = useChats();
     if (error) return <Text role="alert" color="red.600" p={4}>Couldn’t load your chats. Refresh to try again.</Text>;
     if (loading) return <Spinner alignSelf="center" m={4} role="status" aria-label="Loading chats" />;
     if (!chats.length) return <Text p={4} color="fg.muted">Start a chat using someone’s email address.</Text>;
@@ -64,7 +64,7 @@ function ChatList({ activeChatId }) {
             _hover={{ bg: "bg.muted" }}
             _focusVisible={{ outlineOffset: "-2px" }}
         >
-            <Link onNavigate={() => rememberChat(id)} href={`/chat/${encodeURIComponent(id)}`} aria-current={id === activeChatId ? "page" : undefined}>
+            <Link href={`/chat/${encodeURIComponent(id)}`} aria-current={id === activeChatId ? "page" : undefined}>
                 <Avatar.Root><Avatar.Fallback name={username} /></Avatar.Root>
                 <Text truncate>{username}</Text>
                 {draft?.text?.trim() && <Text fontSize="xs" color="fg.muted" ml="auto">{draft.sending ? "Sending…" : "Draft"}</Text>}
@@ -76,7 +76,7 @@ function ChatList({ activeChatId }) {
 export default function Sidebar({ user, activeChatId }) {
     const router = useRouter();
     const { open, onClose, onOpen } = useDisclosure();
-    const { loading, error, rememberChat, startChat, composer } = useChats();
+    const { loading, error, startChat, composer } = useChats();
     const search = useRef(null);
     const trigger = useRef(null);
 
@@ -104,7 +104,6 @@ export default function Sidebar({ user, activeChatId }) {
             const opened = await router.push(`/chat/${encodeURIComponent(chatId)}`);
             if (!opened) throw new Error("Navigation cancelled");
         }
-        rememberChat(chatId);
         closeSearch();
     }
 

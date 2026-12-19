@@ -1,4 +1,4 @@
-import { collection, FieldPath, query, updateDoc, where } from "firebase/firestore";
+import { collection, FieldPath, limit, onSnapshot, orderBy, query, updateDoc, where } from "firebase/firestore";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useCollection } from "react-firebase-hooks/firestore";
 import { db } from "../firebaseconfig";
@@ -56,6 +56,42 @@ function useConversations(user) {
     return { saved, loading, error };
 }
 
+// Only messages have timestamps. Keep one latest-message listener per saved chat.
+function useLastMessageTimes(saved) {
+    const [times, setTimes] = useState(new Map());
+    const listeners = useRef(new Map());
+
+    useEffect(() => {
+        const subscriptions = listeners.current;
+        return () => {
+            for (const unsubscribe of subscriptions.values()) unsubscribe();
+            subscriptions.clear();
+        };
+    }, []);
+
+    useEffect(() => {
+        for (const [id, unsubscribe] of listeners.current) {
+            if (saved.has(id)) continue;
+            unsubscribe();
+            listeners.current.delete(id);
+        }
+
+        for (const { id, pending } of saved.values()) {
+            if (pending || listeners.current.has(id)) continue;
+            const messages = collection(db, "chats", id, "messages");
+            const latest = query(messages, orderBy("timestamp", "desc"), limit(1));
+            const unsubscribe = onSnapshot(latest, snapshot => {
+                if (snapshot.metadata.hasPendingWrites) return;
+                const time = snapshot.docs[0]?.get("timestamp")?.toMillis?.() ?? 0;
+                setTimes(previous => new Map(previous).set(id, time));
+            }, error => console.warn("Couldn’t load the last message time.", error.code));
+            listeners.current.set(id, unsubscribe);
+        }
+    }, [saved]);
+
+    return times;
+}
+
 function mergeDrafts(saved, drafts) {
     const chats = new Map(saved);
     for (const [id, draft] of drafts) {
@@ -81,15 +117,19 @@ function mergeDrafts(saved, drafts) {
 export function ChatSession({ user, children }) {
     const { saved, loading, error } = useConversations(user);
     const [drafts, setDrafts] = useState(new Map());
-    const [recentIds, setRecentIds] = useState([]);
+    const lastMessageTimes = useLastMessageTimes(saved);
     const composer = useRef(null);
 
     const chatsById = mergeDrafts(saved, drafts);
-    // Empty drafts can be open in the composer without appearing in the sidebar.
-    const isVisible = chat => chat && (saved.has(chat.id) || chat.draft?.text?.trim());
-    const recent = recentIds.map(id => chatsById.get(id)).filter(isVisible);
-    const others = [...chatsById.values()].filter(chat => isVisible(chat) && !recentIds.includes(chat.id));
-    others.sort((a, b) => a.username.localeCompare(b.username));
+    const draftChats = [];
+    const conversations = [];
+    for (const chat of chatsById.values()) {
+        if (chat.draft?.text?.trim()) draftChats.push(chat);
+        else if (saved.has(chat.id)) conversations.push(chat);
+    }
+    draftChats.sort((a, b) => b.draft.editedAt - a.draft.editedAt);
+    const lastTime = chat => lastMessageTimes.get(chat.id) ?? 0;
+    conversations.sort((a, b) => lastTime(b) - lastTime(a));
 
     function updateDraft(id, update) {
         setDrafts(previous => {
@@ -102,11 +142,8 @@ export function ChatSession({ user, children }) {
     }
 
     function editDraft(id, text) {
-        updateDraft(id, draft => ({ ...draft, text, error: "" }));
-    }
-
-    function rememberChat(id) {
-        setRecentIds(ids => [id, ...ids.filter(other => other !== id)].slice(0, 10));
+        const editedAt = Date.now();
+        updateDraft(id, draft => ({ ...draft, text, editedAt, error: "" }));
     }
 
     async function startChat(recipient) {
@@ -125,7 +162,6 @@ export function ChatSession({ user, children }) {
             await sendChatMessage(db, chat, user.email, text.trim());
             // Keep any new text typed while the previous message was sending.
             updateDraft(id, current => current.text === text ? null : { ...current, sending: false });
-            rememberChat(id);
         } catch {
             updateDraft(id, current => ({
                 ...current,
@@ -136,9 +172,10 @@ export function ChatSession({ user, children }) {
     }
 
     const session = {
-        chats: [...recent, ...others],
-        recentCount: recent.length,
-        chatsById, loading, error, rememberChat, startChat, editDraft, send, composer,
+        chatsById, loading, error, startChat, editDraft, send, composer,
+        chats: [...draftChats, ...conversations],
+        draftCount: draftChats.length,
+        recentCount: conversations.slice(0, 10).filter(chat => lastTime(chat) > 0).length,
     };
     return <ChatContext.Provider value={session}>{children}</ChatContext.Provider>;
 }
