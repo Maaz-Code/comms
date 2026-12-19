@@ -1,68 +1,18 @@
 import { Avatar, Button, Flex, Spinner, Text, useDisclosure } from "@chakra-ui/react";
 import { signOut } from "firebase/auth";
-import { collection, doc, FieldPath, query, setDoc, updateDoc, where } from "firebase/firestore";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useRef, useState } from "react";
-import { useCollection } from "react-firebase-hooks/firestore";
-import { auth, db } from "../firebaseconfig";
-import getChatDisplayName from "../utils/getChatDisplayName";
-import getOtherEmail from "../utils/getOtherEmail";
+import { auth } from "../firebaseconfig";
 import { toaster } from "../utils/toasters";
-import DialogBox from "./DialogBox";
+import { useChats } from "./ChatSession";
+import NewChat from "./NewChat";
 
-export default function Sidebar({ user, activeChatId }) {
+function ProfileHeader({ user }) {
     const router = useRouter();
-    const { open, onClose, onOpen } = useDisclosure();
     const [signingOut, setSigningOut] = useState(false);
     const [signOutError, setSignOutError] = useState("");
-    const email = user.email.toLowerCase();
-    const displayName = user.displayName?.trim();
-    const submittedNames = useRef(new Map());
-    const conversations = collection(db, "chats");
-    const [snapshot, loading, error] = useCollection(query(
-        conversations,
-        user.email === email
-            ? where("users", "array-contains", email)
-            : where("users", "array-contains-any", [user.email, email])
-    ));
-    const chats = snapshot?.docs.flatMap(chat => {
-        const { users, displayNames } = chat.data();
-        const recipient = getOtherEmail(users, user);
-        if (!recipient) return [];
-        return [{
-            id: chat.id,
-            recipient,
-            username: getChatDisplayName(displayNames, recipient),
-        }];
-    }) ?? [];
-
-    useEffect(() => {
-        if (!displayName || !snapshot) return;
-        const nameField = new FieldPath("displayNames", email);
-        for (const chat of snapshot.docs) {
-            if (chat.get(nameField) === displayName || submittedNames.current.get(chat.id) === displayName) continue;
-            submittedNames.current.set(chat.id, displayName);
-            void updateDoc(chat.ref, nameField, displayName).catch(error => {
-                console.warn("Couldn’t save the chat display name.", error.code);
-            });
-        }
-    }, [displayName, email, snapshot]);
-
-    async function newChat(recipient) {
-        const existing = chats.find(chat => chat.recipient.toLowerCase() === recipient);
-        let id = existing?.id;
-        if (!id) {
-            const users = [email, recipient].sort();
-            // Both participants derive the same ID without putting their emails in the URL.
-            const encoder = new TextEncoder();
-            const pair = `${encoder.encode(users[0]).length}:${users.join("")}`;
-            const digest = await crypto.subtle.digest("SHA-256", encoder.encode(pair));
-            id = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-            await setDoc(doc(conversations, id), { users }, { merge: true });
-        }
-        await router.push(`/chat/${encodeURIComponent(id)}`);
-    }
 
     async function handleSignOut() {
         setSigningOut(true);
@@ -79,18 +29,7 @@ export default function Sidebar({ user, activeChatId }) {
     }
 
     return (
-        <Flex
-            as="aside"
-            aria-label="Chats"
-            display={activeChatId ? { base: "none", md: "flex" } : "flex"}
-            w={{ base: "100%", md: "330px" }}
-            h="100dvh"
-            flexShrink={0}
-            borderEnd="1px solid"
-            borderColor="gray.200"
-            direction="column"
-        >
-            {open && <DialogBox currentEmail={email} onClose={onClose} newChat={newChat} />}
+        <>
             <Flex justifyContent="space-between" align="center" gap={3} p={3} minH="81px">
                 <Flex align="center" gap={3} minW={0}>
                     <Avatar.Root>
@@ -104,36 +43,100 @@ export default function Sidebar({ user, activeChatId }) {
                 </Button>
             </Flex>
             {signOutError && <Text role="alert" color="red.600" px={4}>{signOutError}</Text>}
+        </>
+    );
+}
 
-            <Button colorPalette="blue" variant="subtle" mx={5} my={3} onClick={onOpen} disabled={!snapshot || !!error}>
-                New Chat
-            </Button>
+function ChatList({ activeChatId }) {
+    const { chats, loading, error, rememberChat } = useChats();
+    if (error) return <Text role="alert" color="red.600" p={4}>Couldn’t load your chats. Refresh to try again.</Text>;
+    if (loading) return <Spinner alignSelf="center" m={4} role="status" aria-label="Loading chats" />;
+    if (!chats.length) return <Text p={4} color="fg.muted">Start a chat using someone’s email address.</Text>;
 
-            <Flex as="nav" aria-label="Conversations" overflowY="auto" direction="column" flex={1}>
-                {error ? (
-                    <Text role="alert" color="red.600" p={4}>Couldn’t load your chats. Refresh to try again.</Text>
-                ) : loading ? (
-                    <Spinner alignSelf="center" m={4} role="status" aria-label="Loading chats" />
-                ) : chats.length === 0 ? (
-                    <Text p={4} color="fg.muted">Start a chat using someone’s email address.</Text>
-                ) : chats.map(({ id, username }) => (
-                    <Flex
-                        key={id}
-                        asChild
-                        align="center"
-                        gap={3}
-                        p={3}
-                        bg={id === activeChatId ? "blue.subtle" : undefined}
-                        _hover={{ bg: "bg.muted" }}
-                        _focusVisible={{ outlineOffset: "-2px" }}
-                    >
-                        <Link href={`/chat/${encodeURIComponent(id)}`} aria-current={id === activeChatId ? "page" : undefined}>
-                            <Avatar.Root><Avatar.Fallback name={username} /></Avatar.Root>
-                            <Text truncate>{username}</Text>
-                        </Link>
+    return chats.map(({ id, username, draft }) => (
+        <Flex
+            key={id}
+            asChild
+            align="center"
+            gap={3}
+            p={3}
+            bg={id === activeChatId ? "blue.subtle" : undefined}
+            _hover={{ bg: "bg.muted" }}
+            _focusVisible={{ outlineOffset: "-2px" }}
+        >
+            <Link onNavigate={() => rememberChat(id)} href={`/chat/${encodeURIComponent(id)}`} aria-current={id === activeChatId ? "page" : undefined}>
+                <Avatar.Root><Avatar.Fallback name={username} /></Avatar.Root>
+                <Text truncate>{username}</Text>
+                {draft?.text?.trim() && <Text fontSize="xs" color="fg.muted" ml="auto">{draft.sending ? "Sending…" : "Draft"}</Text>}
+            </Link>
+        </Flex>
+    ));
+}
+
+export default function Sidebar({ user, activeChatId }) {
+    const router = useRouter();
+    const { open, onClose, onOpen } = useDisclosure();
+    const { loading, error, rememberChat, startChat, composer } = useChats();
+    const search = useRef(null);
+    const trigger = useRef(null);
+
+    function closeSearch() {
+        onClose();
+        requestAnimationFrame(() => (composer.current || trigger.current)?.focus());
+    }
+
+    useEffect(() => {
+        function handleShortcut(event) {
+            if (event.isComposing) return;
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !loading && !error) {
+                event.preventDefault();
+                if (open) search.current?.focus();
+                else onOpen();
+            }
+        }
+        window.addEventListener("keydown", handleShortcut);
+        return () => window.removeEventListener("keydown", handleShortcut);
+    }, [open, loading, error, onOpen]);
+
+    async function selectChat({ id, recipient }) {
+        const chatId = id || await startChat(recipient);
+        if (chatId !== activeChatId) {
+            const opened = await router.push(`/chat/${encodeURIComponent(chatId)}`);
+            if (!opened) throw new Error("Navigation cancelled");
+        }
+        rememberChat(chatId);
+        closeSearch();
+    }
+
+    return (
+        <Flex
+            as="aside"
+            aria-label="Chats"
+            className={open ? "choosing-chat" : undefined}
+            display={activeChatId && !open ? { base: "none", md: "flex" } : "flex"}
+            w={{ base: "100%", md: "330px" }}
+            h="100dvh"
+            flexShrink={0}
+            borderEnd="1px solid"
+            borderColor="gray.200"
+            direction="column"
+        >
+            {open ? (
+                <NewChat email={user.email} inputRef={search}
+                    onClose={closeSearch} onSelect={selectChat} />
+            ) : (
+                <>
+                    <ProfileHeader user={user} />
+                    <Button ref={trigger} colorPalette="blue" variant="subtle" mx={5} my={3} onClick={onOpen}
+                        aria-keyshortcuts="Control+k Meta+k" disabled={loading || !!error}>
+                        <Plus size={18} aria-hidden="true" /> New Chat
+                    </Button>
+
+                    <Flex as="nav" aria-label="Conversations" overflowY="auto" direction="column" flex={1}>
+                        <ChatList activeChatId={activeChatId} />
                     </Flex>
-                ))}
-            </Flex>
+                </>
+            )}
         </Flex>
     );
 }

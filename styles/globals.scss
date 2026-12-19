@@ -1,9 +1,27 @@
-@import url('https://fonts.googleapis.com/css2?family=Pacifico&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@600&family=Pacifico&display=swap');
 
 .headerText{
+    position: relative;
     font-family: 'Pacifico', cursive;
     font-size: 4.5rem;
     color: #1E293B;
+
+    svg {
+        position: absolute;
+        width: 75%;
+        right: -0.1em;
+        bottom: 0.1em;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-width: 3;
+        stroke-dasharray: 1;
+        animation: draw-flourish 620ms 200ms ease-out backwards;
+    }
+}
+
+@keyframes draw-flourish {
+    from { stroke-dashoffset: 1; }
 }
 
 .circles{
@@ -25,6 +43,15 @@
     background: rgba(255, 255, 255, 0.8);
     animation: animate 15s linear infinite;
     bottom: -150px;
+
+    &:has(svg) {
+        --rotation: 35deg;
+        display: grid;
+        place-items: center;
+        color: #7395bc;
+        border-radius: 24%;
+        svg { width: 55%; height: 55%; }
+    }
 }
 
 .circles li:nth-child(1){
@@ -99,12 +126,198 @@
     0%{
         transform: translateY(0) rotate(0deg);
         opacity: 1;
-        border-radius: 0;
     }
 
     100%{
-        transform: translateY(-1000px) rotate(750deg);
+        transform: translateY(-1000px) rotate(var(--rotation, 750deg));
         opacity: 0;
         border-radius: 70%;
     }
+}
+
+.message-tile {
+    position: relative;
+    box-shadow: inset 0 2px 1px #ffffff80, 0 5px #829dbd, 0 9px 12px #0003;
+    transition: transform 150ms ease, box-shadow 150ms ease;
+
+    &[data-state="busy"] {
+        transform: translateY(4px);
+        box-shadow: inset 0 2px 1px #ffffff80, 0 1px #829dbd, 0 3px 6px #0003;
+    }
+
+    .message-outline {
+        fill: transparent;
+        transition: fill 150ms;
+    }
+}
+
+.message-content {
+    position: absolute;
+    inset: 0 0 14px;
+    display: grid;
+    place-items: center;
+
+    img {
+        grid-area: 1 / 1;
+        height: 36px;
+        object-fit: contain;
+        opacity: 0;
+        transform: scale(0.85);
+        transition: transform 150ms, opacity 150ms;
+    }
+}
+
+// Keep the provider preview aligned with keyboard focus as well as the pointer.
+@mixin preview($name) {
+    .message-tile[data-state="idle"] {
+        .message-outline { fill: #0d1117; }
+        .#{$name}-preview { opacity: 1; transform: scale(1); }
+    }
+}
+
+.auth-card:has(.sign-in-buttons .auth-primary:focus-visible) { @include preview(google); }
+.auth-card:has(.sign-in-buttons .auth-github:focus-visible) { @include preview(github); }
+
+@media (hover: hover) {
+    .auth-card:not(:has(:focus-visible)) {
+        &:has(.sign-in-buttons .auth-primary:hover) { @include preview(google); }
+        &:has(.sign-in-buttons .auth-github:hover) { @include preview(github); }
+    }
+}
+
+.typing-dots {
+    display: flex;
+    gap: 6px;
+
+    i {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: #1e293b;
+        animation: typing 900ms infinite ease-in-out;
+        &:nth-child(2) { animation-delay: 120ms; }
+        &:nth-child(3) { animation-delay: 240ms; }
+    }
+}
+
+@keyframes typing {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.55; }
+    30% { transform: translateY(-5px); opacity: 1; }
+}
+
+.login-exit {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    .message-tile, .auth-icon { animation: enter-chat 320ms ease-in forwards; }
+}
+
+@keyframes enter-chat {
+    0%, 45% { transform: scale(1); }
+    100% { transform: scale(0.35); }
+}
+
+.auth-card {
+    button img {
+        height: 20px;
+        object-fit: contain;
+    }
+
+    button {
+        background: #0d1117;
+        color: white;
+        width: 100%;
+        min-height: 3.125rem;
+        height: auto;
+        padding: 0.75rem;
+        gap: 0.75rem;
+        border-radius: 0.875rem;
+        font: 600 0.9375rem/1.4 Inter, system-ui, sans-serif;
+        white-space: normal;
+        transition: transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+
+        &:focus-visible {
+            outline: 3px solid #b9dafa;
+            outline-offset: 3px;
+        }
+
+        @media (hover: hover) {
+            &:enabled:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 6px 14px #09142645;
+            }
+        }
+
+        &:enabled:active { transform: translateY(0); }
+    }
+
+    .sign-in-buttons button {
+        min-height: 2.625rem;
+        padding-block: 0.5rem;
+    }
+
+    .auth-secondary { border: 1px solid #ffffff52; }
+    .auth-quiet { min-height: 2.75rem; color: #e0ebfa; }
+    .auth-cancel { background: transparent; }
+    .auth-cancel:enabled:hover { background: #ffffff19; }
+
+    [role="alert"] {
+        max-width: 16rem;
+        color: #fecaca;
+    }
+}
+
+.auth-heading {
+    max-width: 16rem;
+    overflow-wrap: anywhere;
+
+    h1 { font-size: 1.25rem; font-weight: 600; }
+    p { margin-top: 0.5rem; }
+}
+
+.auth-icon {
+    margin: 0 auto 1rem;
+    width: 3rem;
+    height: 3rem;
+    color: #b9d0ec;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .circles li, .headerText svg, .typing-dots i, .login-exit .message-tile, .login-exit .auth-icon {
+        animation: none;
+    }
+    .message-tile, .message-tile .message-outline, .message-content img { transition: none; }
+    .message-tile[data-state="busy"] { transform: none; }
+    .auth-card button {
+        transition: none;
+        &:enabled:hover { transform: none; }
+    }
+}
+
+@media (max-width: 47.99rem) {
+    .choosing-chat + main { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .new-chat { animation: show-search 180ms ease-out; }
+    .chat-back path:not(:first-child) {
+        transform-origin: 4px 12px;
+        animation: show-back 200ms ease-out;
+        &:last-child { --turn: 45deg; }
+    }
+}
+
+@keyframes show-search {
+    from { opacity: 0; transform: translateX(-1rem); }
+}
+
+@keyframes show-back {
+    from { transform: translateX(8px) rotate(var(--turn, -45deg)) scale(0.707); }
+}
+
+.typing-dots.draft-dots {
+    position: absolute;
+    top: 43%;
+    gap: 3px;
+    i { width: 5px; height: 5px; }
 }

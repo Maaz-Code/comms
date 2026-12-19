@@ -1,15 +1,14 @@
 import { Avatar, Button, Center, Flex, Heading, IconButton, Input, Spinner, Text } from "@chakra-ui/react";
-import { addDoc, collection, doc, orderBy, query, serverTimestamp, Timestamp } from "firebase/firestore";
-import { ArrowLeft, Send } from "lucide-react";
+import { collection, orderBy, query, Timestamp } from "firebase/firestore";
+import { ArrowLeft, MessageSquare, Send } from "lucide-react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { useEffect, useRef, useState } from "react";
-import { useCollection, useDocument } from "react-firebase-hooks/firestore";
+import { memo, useEffect, useRef } from "react";
+import { useCollection } from "react-firebase-hooks/firestore";
 import Sidebar from "../../components/Sidebar";
 import { db } from "../../firebaseconfig";
-import getChatDisplayName from "../../utils/getChatDisplayName";
-import getOtherEmail from "../../utils/getOtherEmail";
+import { useChats } from "../../components/ChatSession";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
@@ -38,38 +37,42 @@ function MessageTime({ timestamp, today }) {
     );
 }
 
-function Composer({ messages, email }) {
-    const [input, setInput] = useState("");
-    const [sending, setSending] = useState(false);
-    const [error, setError] = useState("");
+function EmptyChat({ chat }) {
+    return (
+        <Center flex={1} flexDirection="column" gap={2} textAlign="center" px={3}>
+            <Center bg="#B9D0EC" color="black" rounded="2xl" boxSize="76px" mb={3} position="relative"
+                boxShadow="inset 0 2px 1px #ffffff80, 0 3px #829dbd" aria-hidden="true">
+                <MessageSquare size={52} />
+                {chat.draft?.text?.trim() && <span className="typing-dots draft-dots"><i /><i /><i /></span>}
+            </Center>
+            <Heading size="lg" overflowWrap="anywhere">{chat.username}</Heading>
+            <Text color="fg.muted" overflowWrap="anywhere">{chat.recipient}</Text>
+            <Text mt={2} fontSize="sm" color="fg.muted">
+                {chat.saved ? "Send the first message." : "This chat starts when you send a message."}
+            </Text>
+        </Center>
+    );
+}
 
-    async function sendMessage(event) {
-        event.preventDefault();
-        const text = input.trim();
-        if (!text || sending) return;
-
-        setSending(true);
-        setError("");
-        try {
-            await addDoc(messages, { text, sender: email, timestamp: serverTimestamp() });
-            setInput(draft => draft === input ? "" : draft);
-        } catch {
-            setError("Couldn’t send your message. Please try again.");
-        } finally {
-            setSending(false);
-        }
-    }
+function Composer({ chat }) {
+    const { editDraft, send, composer } = useChats();
+    const { text = "", sending, error } = chat.draft ?? {};
 
     return (
-        <Flex as="form" direction="column" gap={2} p={3} borderTopWidth="1px" onSubmit={sendMessage}>
-            {error && <Text role="alert" color="red.600">{error}</Text>}
+        <Flex as="form" direction="column" gap={2} p={3} borderTopWidth="1px" onSubmit={event => {
+            event.preventDefault();
+            void send(chat);
+        }}>
+            {error && <Text role="alert" color="fg.error">{error}</Text>}
             <Flex align="center" gap={3}>
                 <Input
+                    ref={composer}
+                    autoFocus
                     aria-label="Message"
                     placeholder="Type a message…"
                     autoComplete="off"
-                    value={input}
-                    onChange={event => setInput(event.target.value)}
+                    value={text}
+                    onChange={event => editDraft(chat.id, event.target.value)}
                 />
                 <IconButton
                     aria-label="Send message"
@@ -77,8 +80,8 @@ function Composer({ messages, email }) {
                     bg="#1E293B"
                     color="white"
                     _hover={{ bg: "#1E293B" }}
-                    loading={sending}
-                    disabled={!input.trim()}
+                    loading={!!sending}
+                    disabled={!text.trim() || sending}
                 >
                     <Send size={18} />
                 </IconButton>
@@ -87,20 +90,56 @@ function Composer({ messages, email }) {
     );
 }
 
-function Messages({ chatId, email }) {
+const History = memo(function History({ snapshot, email }) {
+    const today = new Date();
+    return snapshot?.docs.map(message => {
+        const { sender, text, timestamp } = message.data();
+        if (typeof text !== "string") return null;
+        const fromMe = typeof sender === "string" && sender.toLowerCase() === email.toLowerCase();
+        return (
+            <Flex
+                key={message.id}
+                alignSelf={fromMe ? "flex-end" : "flex-start"}
+                direction="column"
+                gap={1}
+                bg={fromMe ? "#1E293B" : "bg.muted"}
+                color={fromMe ? "white" : "fg"}
+                borderRadius="lg"
+                maxW="85%"
+                px={3}
+                py={2}
+            >
+                <Text overflowWrap="anywhere" whiteSpace="pre-wrap">{text}</Text>
+                {!message.metadata.hasPendingWrites && <MessageTime timestamp={timestamp} today={today} />}
+            </Flex>
+        );
+    });
+});
+
+function Messages({ chat, email }) {
     const list = useRef(null);
     const nearBottom = useRef(true);
-    const messages = collection(db, "chats", chatId, "messages");
-    const [snapshot, loading, error] = useCollection(query(messages, orderBy("timestamp")));
+    const messages = chat.saved ? collection(db, "chats", chat.id, "messages") : null;
+    const [snapshot, loading, error] = useCollection(messages && query(messages, orderBy("timestamp")));
     const lastMessage = snapshot?.docs.at(-1);
     const lastMessageKey = lastMessage && `${lastMessage.id}:${lastMessage.metadata.hasPendingWrites}`;
-    const today = new Date();
 
     useEffect(() => {
         if (nearBottom.current && list.current) {
             list.current.scrollTop = list.current.scrollHeight;
         }
     }, [lastMessageKey]);
+
+    let content;
+    if (!chat.saved || snapshot?.empty) {
+        content = <EmptyChat chat={chat} />;
+    } else if (loading) {
+        content = <Spinner alignSelf="center" role="status" aria-label="Loading messages" />;
+    } else if (error) {
+        content = <Text role="alert" color="red.600">Couldn’t load messages. Refresh to try again.</Text>;
+    } else {
+        content = <History snapshot={snapshot} email={email} />;
+    }
 
     return (
         <>
@@ -117,48 +156,17 @@ function Messages({ chatId, email }) {
                     nearBottom.current = scrollHeight - scrollTop - clientHeight < 60;
                 }}
             >
-                {loading ? (
-                    <Spinner alignSelf="center" role="status" aria-label="Loading messages" />
-                ) : error ? (
-                    <Text role="alert" color="red.600">Couldn’t load messages. Refresh to try again.</Text>
-                ) : snapshot?.empty ? (
-                    <Text color="fg.muted" textAlign="center">Send the first message.</Text>
-                ) : snapshot?.docs.map(message => {
-                    const { sender, text, timestamp } = message.data();
-                    if (typeof text !== "string") return null;
-                    const fromMe = typeof sender === "string" && sender.toLowerCase() === email.toLowerCase();
-                    return (
-                        <Flex
-                            key={message.id}
-                            alignSelf={fromMe ? "flex-end" : "flex-start"}
-                            direction="column"
-                            gap={1}
-                            bg={fromMe ? "#1E293B" : "bg.muted"}
-                            color={fromMe ? "white" : "fg"}
-                            borderRadius="lg"
-                            maxW="85%"
-                            px={3}
-                            py={2}
-                        >
-                            <Text overflowWrap="anywhere" whiteSpace="pre-wrap">{text}</Text>
-                            {!message.metadata.hasPendingWrites && <MessageTime timestamp={timestamp} today={today} />}
-                        </Flex>
-                    );
-                })}
+                {content}
             </Flex>
-            {!error && <Composer messages={messages} email={email} />}
+            {!error && <Composer chat={chat} />}
         </>
     );
 }
 
 function Conversation({ chatId, user }) {
-    const [chat, loading, error] = useDocument(doc(db, "chats", chatId));
-    const { users, displayNames } = chat?.data() ?? {};
-    const isParticipant = Array.isArray(users) && (
-        users.includes(user.email) || users.includes(user.email.toLowerCase())
-    );
-    const recipient = isParticipant ? getOtherEmail(users, user) : undefined;
-    const name = recipient ? getChatDisplayName(displayNames, recipient) : undefined;
+    const { chatsById, loading, error } = useChats();
+    const chat = chatsById.get(chatId);
+    const name = chat?.username;
 
     return (
         <Flex as="main" flex={1} minW={0} direction="column" bg="bg.subtle">
@@ -171,7 +179,7 @@ function Conversation({ chatId, user }) {
             </Flex>
             {loading ? (
                 <Center flex={1}><Spinner role="status" aria-label="Loading conversation" /></Center>
-            ) : error || !recipient ? (
+            ) : error || !chat ? (
                 <Center flex={1} p={4}>
                     <Text role="alert" color="red.600">
                         {error && error.code !== "permission-denied"
@@ -180,7 +188,7 @@ function Conversation({ chatId, user }) {
                     </Text>
                 </Center>
             ) : (
-                <Messages chatId={chatId} email={user.email} />
+                <Messages chat={chat} email={user.email} />
             )}
         </Flex>
     );

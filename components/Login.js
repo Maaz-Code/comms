@@ -1,89 +1,218 @@
-import { MessageSquare } from "lucide-react"
-import { Box, Button, Center, Stack, Flex, Text } from "@chakra-ui/react"
-import Head from "next/head"
-import { useState } from "react"
-import { GoogleAuthProvider, signInWithPopup } from "firebase/auth"
-import { auth } from "../firebaseconfig"
-import { toaster } from "../utils/toasters"
+import { Box, Button, Center, Flex, Stack, Text, useMediaQuery } from "@chakra-ui/react";
+import { GithubAuthProvider, GoogleAuthProvider, linkWithCredential, signInWithPopup, signOut } from "firebase/auth";
+import { motion, useIsPresent } from "framer-motion";
+import { Check, CheckCheck, Link2, MessageSquare, MessageSquareMore } from "lucide-react";
+import Head from "next/head";
+import Image from "next/image";
+import { useState } from "react";
+import { auth } from "../firebaseconfig";
+import { toaster } from "../utils/toasters";
+import VerifyEmail from "./VerifyEmail";
 
 const signInErrors = {
     "auth/popup-blocked": "Allow pop-ups for this site, then try signing in again.",
     "auth/popup-closed-by-user": "The sign-in window was closed. Try again when you’re ready.",
     "auth/network-request-failed": "Check your internet connection and try again.",
-    "auth/unauthorized-domain": "Google sign-in is unavailable on this domain.",
+    "auth/unauthorized-domain": "Sign-in is unavailable on this domain.",
+    "auth/account-exists-with-different-credential": "This email already has an account. Sign in with your original provider.",
 };
 
-const Login = ({ sessionError }) => {
-    const [signingIn, setSigningIn] = useState(false);
-    const [error, setError] = useState("");
+function openSignInPopup(name) {
+    const provider = name === "GitHub" ? new GithubAuthProvider() : new GoogleAuthProvider();
+    if (name === "GitHub") provider.addScope("user:email");
+    else provider.setCustomParameters({ prompt: "select_account" });
+    return signInWithPopup(auth, provider);
+}
 
-    const signInWithGoogle = async () => {
-        setSigningIn(true);
-        setError("");
-        const provider = new GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: "select_account" });
+function MessageTile({ busy }) {
+    const present = useIsPresent();
+
+    return (
+        <Box className="message-tile" data-state={!present ? "success" : busy ? "busy" : "idle"}
+            bgColor="#B9D0EC" w="fit-content" p={7} mb={4} rounded="3xl" aria-hidden="true">
+            <MessageSquare className="message-outline" size={108} color="black" />
+            <div className="message-content">
+                {!present ? (
+                    <Check size={46} strokeWidth={3} color="black" />
+                ) : busy ? (
+                    <span className="typing-dots"><i /><i /><i /></span>
+                ) : (
+                    <>
+                        <Image className="google-preview" src="/auth/google.svg" alt="" width={36} height={36} />
+                        <Image className="github-preview" src="/auth/github.svg" alt="" width={36} height={36} />
+                    </>
+                )}
+            </div>
+        </Box>
+    );
+}
+
+function ProviderButtons({ busy, onSignIn }) {
+    return (
+        <>
+            <MessageTile busy={busy} />
+            <Stack className="sign-in-buttons" w="14rem" maxW="full" gap="0.625rem">
+                {["Google", "GitHub"].map(name => (
+                    <Button key={name} className={name === "Google" ? "auth-primary" : "auth-github"}
+                        onClick={() => onSignIn(name)} disabled={!!busy}
+                        loading={busy === name} loadingText="Signing in…">
+                        <Image src={`/auth/${name.toLowerCase()}.svg`} alt="" width={20} height={20} />
+                        Sign in with {name}
+                    </Button>
+                ))}
+            </Stack>
+        </>
+    );
+}
+
+function LinkAccount({ email, busy, onLink, onCancel }) {
+    return (
+        <>
+            <div className="auth-heading">
+                <Link2 className="auth-icon" aria-hidden="true" />
+                <h1>Link your accounts</h1>
+                <p>Sign in with Google as <strong>{email}</strong> to use GitHub with your existing chats.</p>
+            </div>
+            <Button className="auth-primary" onClick={onLink} loading={!!busy} loadingText="Linking…">
+                <Image src="/auth/google.svg" alt="" width={20} height={20} />
+                Link GitHub with Google
+            </Button>
+            <Button className="auth-quiet auth-cancel" disabled={!!busy} onClick={onCancel}>
+                Cancel
+            </Button>
+        </>
+    );
+}
+
+function SignIn({ sessionError, setLinking }) {
+    const [busy, setBusy] = useState("");
+    const [error, setError] = useState("");
+    const [pending, setPending] = useState(null);
+    const [needsSignOut, setNeedsSignOut] = useState(false);
+
+    async function endLinkAttempt() {
         try {
-            await signInWithPopup(auth, provider);
-            toaster.success({ title: "Signed in" });
-        } catch (error) {
-            setError(signInErrors[error.code] ?? "Couldn’t sign in with Google. Please try again.");
-        } finally {
-            setSigningIn(false);
+            await signOut(auth);
+            setNeedsSignOut(false);
+            setLinking(false);
+        } catch {
+            setNeedsSignOut(true);
+            setError("Couldn’t sign out of Google. Sign out before trying again.");
         }
-    };
+    }
+
+    async function signIn(name) {
+        setBusy(name);
+        setError("");
+        try {
+            const { user } = await openSignInPopup(name);
+            if (user.email && user.emailVerified) {
+                toaster.success({ title: "Signed in" });
+            }
+        } catch (err) {
+            if (name === "GitHub" && err.code === "auth/account-exists-with-different-credential") {
+                const credential = GithubAuthProvider.credentialFromError(err);
+                const email = err.customData?.email;
+                if (credential && email) {
+                    setPending({ credential, email });
+                    return;
+                }
+            }
+            const fallback = err.code === "auth/operation-not-allowed"
+                ? `${name} sign-in isn’t enabled yet.`
+                : `Couldn’t sign in with ${name}. Please try again.`;
+            setError(signInErrors[err.code] ?? fallback);
+        } finally {
+            setBusy("");
+        }
+    }
+
+    async function linkGitHub() {
+        setBusy("Google");
+        setLinking(true);
+        let googleUser;
+        try {
+            googleUser = (await openSignInPopup("Google")).user;
+            if (googleUser.email?.toLowerCase() !== pending.email.toLowerCase()) {
+                setError("That Google account has a different email. Try GitHub again and select the matching account.");
+                await endLinkAttempt();
+                return;
+            }
+            await linkWithCredential(googleUser, pending.credential);
+            setLinking(false);
+            toaster.success({ title: "GitHub linked to your account" });
+        } catch (err) {
+            setError(signInErrors[err.code] ?? "Couldn’t link GitHub. Try again or sign in with Google separately.");
+            if (googleUser && auth.currentUser === googleUser) await endLinkAttempt();
+            else setLinking(false);
+        } finally {
+            setPending(null);
+            setBusy("");
+        }
+    }
+
+    let content;
+    if (needsSignOut) {
+        content = <Button className="auth-primary" onClick={endLinkAttempt}>Sign out</Button>;
+    } else if (pending) {
+        content = <LinkAccount email={pending.email} busy={busy} onLink={linkGitHub} onCancel={() => setPending(null)} />;
+    } else {
+        content = <ProviderButtons busy={busy} onSignIn={signIn} />;
+    }
 
     return (
         <>
-        <Head>
-            <title>Login to Comms</title>
-        </Head>
-        <div className = "area" aria-hidden="true">
-            <ul className = "circles">
-                <li></li>
-                <li></li>
-                <li></li>
-                <li></li>
-                <li></li>
-                <li></li>
-                <li></li>
-                <li></li>
-                <li></li>
-            </ul>
-        </div >
-        <Center minH="100dvh" px={4} bgColor="#B9D0EC">
-            <Flex flexDirection="column" align="center" position="relative">
-                <Text className = "headerText" textAlign = "center" w = "100%">Comms</Text>
-                <Stack
-                align = "center"
-                bgColor = "#1E293B"
-                p={{ base: 8, sm: 20 }}
-                gap={5}
-                marginBottom = {10}
-                boxShadow = "xl"
-                rounded = "xl"
-                >
-                    <Box 
-                    bgColor = "#B9D0EC"
-                    w = "fit-content"
-                    p = {6}
-                    rounded = "3xl"
-                    boxShadow = "md"
-                    >
-                        <MessageSquare size={100} color="black" />
-                    </Box>
-                    <Button boxShadow="md" onClick={signInWithGoogle} loading={signingIn} loadingText="Signing in…" p={4}>
-                        Sign in with Google
-                    </Button>
-                    {(error || sessionError) && (
-                        <Text role="alert" color="red.200" maxW="16rem" textAlign="center">
-                            {error || "Couldn’t restore your session. Please try signing in again."}
-                        </Text>
-                    )}
-                </Stack>
-            </Flex>
-        </Center>
+            {content}
+            {(error || sessionError) && (
+                <p role="alert">
+                    {error || "Couldn’t restore your session. Please try signing in again."}
+                </p>
+            )}
         </>
-    )
+    );
 }
 
-export default Login
+export default function Login({ user, sessionError, setLinking }) {
+    const present = useIsPresent();
+    const [reducedMotion] = useMediaQuery("(prefers-reduced-motion: reduce)", { ssr: false });
+
+    return (
+        <motion.div
+            className={present ? undefined : "login-exit"}
+            inert={!present}
+            exit={{ opacity: reducedMotion ? 0 : [1, 1, 0] }}
+            transition={reducedMotion ? { duration: 0 } : { duration: 0.32, times: [0, 0.5, 1] }}
+        >
+            <Head>
+                <title>Login to Comms</title>
+            </Head>
+            <div className="area" aria-hidden="true">
+                <ul className="circles">
+                    {Array.from({ length: 9 }, (_, i) => (
+                        <li key={i}>
+                            {i === 3 && <MessageSquareMore />}
+                            {i === 8 && <CheckCheck />}
+                        </li>
+                    ))}
+                </ul>
+            </div>
+            <Center minH="100dvh" px={4} bgColor="#B9D0EC">
+                <Flex flexDirection="column" align="center" position="relative" maxW="full">
+                    <Text className="headerText">
+                        Comms
+                        <svg viewBox="0 0 160 26" aria-hidden="true">
+                            <path pathLength="1" d="M144 3 C158 1 161 12 140 13 C97 14 45 9 4 23" />
+                        </svg>
+                    </Text>
+                    <Stack className="auth-card" align="center" bgColor="#1E293B" color="white"
+                        p={{ base: 8, sm: 20 }} gap={5} mb={10} boxShadow="xl" rounded="xl"
+                        textAlign="center" maxW="full">
+                        {user
+                            ? <VerifyEmail key={user.uid} user={user} />
+                            : <SignIn sessionError={sessionError} setLinking={setLinking} />}
+                    </Stack>
+                </Flex>
+            </Center>
+        </motion.div>
+    );
+}

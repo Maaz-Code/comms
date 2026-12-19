@@ -2,12 +2,15 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function hasEmail() {
-      return request.auth != null && request.auth.token.email is string;
+    function hasVerifiedEmail() {
+      return request.auth != null
+        && request.auth.token.get('email', null) is string
+        && request.auth.token.email.size() > 0
+        && request.auth.token.get('email_verified', false) == true;
     }
 
     function isParticipant(users) {
-      return hasEmail()
+      return hasVerifiedEmail()
         && (request.auth.token.email in users || request.auth.token.email.lower() in users);
     }
 
@@ -45,12 +48,14 @@ service cloud.firestore {
 
       match /messages/{messageId} {
         function isChatParticipant() {
-          return hasEmail()
+          return hasVerifiedEmail()
             && isParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data.users);
         }
 
         allow read: if isChatParticipant();
-        allow create: if isChatParticipant()
+        // The first message and its parent chat can be created in one batch.
+        allow create: if hasVerifiedEmail()
+          && isParticipant(getAfter(/databases/$(database)/documents/chats/$(chatId)).data.users)
           && request.resource.data.keys().hasOnly(['text', 'sender', 'timestamp'])
           && request.resource.data.text is string
           && request.resource.data.text.trim().size() > 0
