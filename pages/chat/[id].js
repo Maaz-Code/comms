@@ -7,8 +7,10 @@ import { useRouter } from "next/router";
 import { memo, useEffect, useRef } from "react";
 import { useCollection } from "react-firebase-hooks/firestore";
 import Sidebar from "../../components/Sidebar";
-import { db } from "../../firebaseconfig";
+import { auth, db } from "../../firebaseconfig";
 import { useChats } from "../../components/ChatSession";
+import { AttachmentDraft, AttachmentMessage, AttachmentPicker } from "../../components/Attachment";
+import { attachmentsEnabled } from "../../utils/attachments.mjs";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
@@ -56,32 +58,37 @@ function EmptyChat({ chat }) {
 
 function Composer({ chat }) {
     const { editDraft, send, composer } = useChats();
-    const { text = "", sending, error } = chat.draft ?? {};
+    const { text = "", sending, error, file } = chat.draft ?? {};
 
     return (
-        <Flex as="form" direction="column" gap={2} p={3} borderTopWidth="1px" onSubmit={event => {
+        <Flex as="form" direction="column" gap={2} p={3} borderTopWidth="1px"
+            mb={auth.emulatorConfig ? "4rem" : 0} onSubmit={event => {
             event.preventDefault();
             void send(chat);
         }}>
             {error && <Text role="alert" color="fg.error">{error}</Text>}
-            <Flex align="center" gap={3}>
+            {file && <AttachmentDraft chat={chat} />}
+            <Flex align="center" gap={2}>
                 <Input
                     ref={composer}
                     autoFocus
                     aria-label="Message"
-                    placeholder="Type a message…"
+                    placeholder={file ? "Send or remove the file first" : "Type a message…"}
+                    disabled={!!file}
+                    minW={0}
                     autoComplete="off"
                     value={text}
                     onChange={event => editDraft(chat.id, event.target.value)}
                 />
+                <AttachmentPicker chat={chat} />
                 <IconButton
-                    aria-label="Send message"
+                    aria-label={file ? "Send file" : "Send message"}
                     type="submit"
                     bg="#1E293B"
                     color="white"
                     _hover={{ bg: "#1E293B" }}
                     loading={!!sending}
-                    disabled={!text.trim() || sending}
+                    disabled={(!text.trim() && !file) || sending}
                 >
                     <Send size={18} />
                 </IconButton>
@@ -93,8 +100,9 @@ function Composer({ chat }) {
 const History = memo(function History({ snapshot, email }) {
     const today = new Date();
     return snapshot?.docs.map(message => {
-        const { sender, text, timestamp } = message.data();
+        const { sender, text, timestamp, attachment } = message.data();
         if (typeof text !== "string") return null;
+        const time = !message.metadata.hasPendingWrites && <MessageTime timestamp={timestamp} today={today} />;
         const fromMe = typeof sender === "string" && sender.toLowerCase() === email.toLowerCase();
         return (
             <Flex
@@ -109,8 +117,11 @@ const History = memo(function History({ snapshot, email }) {
                 px={3}
                 py={2}
             >
-                <Text overflowWrap="anywhere" whiteSpace="pre-wrap">{text}</Text>
-                {!message.metadata.hasPendingWrites && <MessageTime timestamp={timestamp} today={today} />}
+                {attachment && (attachmentsEnabled
+                    ? <AttachmentMessage time={time} file={attachment} chatId={message.ref.parent.parent.id} id={message.id} />
+                    : <Text fontSize="sm">File sharing is unavailable.</Text>)}
+                {text && <Text overflowWrap="anywhere" whiteSpace="pre-wrap">{text}</Text>}
+                {(!attachment || !attachmentsEnabled) && time}
             </Flex>
         );
     });

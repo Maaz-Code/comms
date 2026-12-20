@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { useCollection } from "react-firebase-hooks/firestore";
 import { db } from "../firebaseconfig";
 import { chatIdFor, sendChatMessage } from "../utils/chat.mjs";
+import { sendAttachment } from "../utils/attachments.mjs";
 import getChatDisplayName from "../utils/getChatDisplayName";
 import getOtherEmail from "../utils/getOtherEmail";
 
@@ -119,12 +120,21 @@ export function ChatSession({ user, children }) {
     const [drafts, setDrafts] = useState(new Map());
     const lastMessageTimes = useLastMessageTimes(saved);
     const composer = useRef(null);
+    const uploads = useRef(new Map());
+
+    useEffect(() => {
+        const active = uploads.current;
+        return () => {
+            for (const controller of active.values()) controller.abort();
+            active.clear();
+        };
+    }, []);
 
     const chatsById = mergeDrafts(saved, drafts);
     const draftChats = [];
     const conversations = [];
     for (const chat of chatsById.values()) {
-        if (chat.draft?.text?.trim()) draftChats.push(chat);
+        if (chat.draft?.text?.trim() || chat.draft?.file) draftChats.push(chat);
         else if (saved.has(chat.id)) conversations.push(chat);
     }
     draftChats.sort((a, b) => b.draft.editedAt - a.draft.editedAt);
@@ -146,6 +156,11 @@ export function ChatSession({ user, children }) {
         updateDraft(id, draft => ({ ...draft, text, editedAt, error: "" }));
     }
 
+    function editAttachment(id, changes) {
+        const editedAt = Date.now();
+        updateDraft(id, draft => ({ ...draft, error: "", ...changes, editedAt }));
+    }
+
     async function startChat(recipient) {
         const id = await chatIdFor(user.email, recipient);
         updateDraft(id, draft => ({ ...draft, recipient }));
@@ -155,7 +170,27 @@ export function ChatSession({ user, children }) {
     async function send(chat) {
         const { id, draft } = chat;
         const text = draft?.text;
-        if (!text?.trim() || draft.sending) return;
+        if ((!text?.trim() && !draft?.file) || draft.sending || uploads.current.has(id)) return;
+
+        if (draft.file) {
+            const controller = new AbortController();
+            uploads.current.set(id, controller);
+            const update = changes => updateDraft(id, current => ({ ...current, ...changes }));
+            update({ sending: true, progress: draft.uploadedId ? 100 : 0, error: "" });
+            try {
+                await sendAttachment(user, chat, controller.signal, update);
+                // The API can finish before the new chat reaches our Firestore listener.
+                updateDraft(id, () => {
+                    if (chat.saved && !text) return null;
+                    return { recipient: draft.recipient, text, editedAt: draft.editedAt };
+                });
+            } catch (error) {
+                update({ sending: false, error: controller.signal.aborted ? "Upload cancelled." : error.message });
+            } finally {
+                uploads.current.delete(id);
+            }
+            return;
+        }
 
         updateDraft(id, current => ({ ...current, sending: true, error: "" }));
         try {
@@ -172,7 +207,8 @@ export function ChatSession({ user, children }) {
     }
 
     const session = {
-        chatsById, loading, error, startChat, editDraft, send, composer,
+        chatsById, loading, error, startChat, editDraft, editAttachment, send, composer,
+        cancelUpload: id => uploads.current.get(id)?.abort(),
         chats: [...draftChats, ...conversations],
         draftCount: draftChats.length,
         recentCount: conversations.slice(0, 10).filter(chat => lastTime(chat) > 0).length,

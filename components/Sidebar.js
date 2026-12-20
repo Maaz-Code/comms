@@ -67,7 +67,7 @@ function ChatList({ activeChatId }) {
             <Link href={`/chat/${encodeURIComponent(id)}`} aria-current={id === activeChatId ? "page" : undefined}>
                 <Avatar.Root><Avatar.Fallback name={username} /></Avatar.Root>
                 <Text truncate>{username}</Text>
-                {draft?.text?.trim() && <Text fontSize="xs" color="fg.muted" ml="auto">{draft.sending ? "Sending…" : "Draft"}</Text>}
+                {(draft?.text?.trim() || draft?.file) && <Text fontSize="xs" color="fg.muted" ml="auto">{draft.sending ? "Sending…" : "Draft"}</Text>}
             </Link>
         </Flex>
     ));

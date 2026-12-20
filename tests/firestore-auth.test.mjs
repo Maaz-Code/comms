@@ -41,6 +41,13 @@ test("only verified chat participants can access chats and messages", { skip }, 
     const message = { sender: email, text: "Hello", timestamp: serverTimestamp() };
     await setDoc(participant.chat, { users });
     await setDoc(participant.message, message);
+    // Only the server can publish attachment metadata or reserve shared storage.
+    await assert.rejects(setDoc(doc(participant.message.parent), {
+        ...message, attachment: { pathname: "attachments/forged" },
+    }), denied);
+    const usage = doc(participant.chat.firestore, "attachmentUsage", "storage");
+    await assert.rejects(getDoc(usage), denied);
+    await assert.rejects(setDoc(usage, { bytes: 0 }), denied);
     assert.ok((await getDoc(participant.chat)).exists());
     assert.ok((await getDocs(participant.inbox)).docs.some(chat => chat.id === id));
     assert.equal((await getDoc(participant.message)).data().text, message.text);

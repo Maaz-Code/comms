@@ -1,44 +1,39 @@
-# Comms Chat Application
-"Comms" is a full-stack chat application made using the framework [NextJS](https://nextjs.org/). The whole interface is made using [Chakra UI](https://chakra-ui.com/). The UI framework handled most of the styling but some bits are done using the styling preprocessor [SCSS](https://sass-lang.com/). [Firebase Authentication](https://firebase.google.com/docs/auth) supports Google and GitHub sign-in. Firestore stores conversations and messages so they remain available after refreshing or signing out. I made this project to practice my existing knowledge of frontend tech stacks and learn some more amazing tools and frameworks available. For hosting I have chosen [Vercel](https://vercel.com/home).
+<h1 align="center">Comms</h1>
 
-## Guide
-- Visit the app by clicking here: [Comms](https://comms-chat.vercel.app/).
-- Sign in with Google or GitHub. Comms uses your verified email to find your chats. If prompted, request a verification email, open the link, then return to Comms and click **I’ve verified my email**.
-- If your GitHub email already belongs to a Google account in Comms, choose **Link GitHub with Google** and select the matching Google account. You can also cancel and continue using Google. Different email addresses have separate conversations.
-- Click **New Chat** or press **Ctrl+K** or **⌘K**. Search existing chats by name or email, or type a new recipient’s full email address. Use the arrow keys and Enter to select a result, or Escape to go back.
-- Check the address before sending. Comms can start a conversation with an address that hasn’t registered yet. It doesn’t send an email invitation.
-- The first message creates the conversation. Unsent drafts stay in the current tab while you switch chats and disappear on refresh or sign-out.
-- The receiver can also log in at the same time and they will see your chat after they log in.
-- Both users then can communicate in real time.
-- After they are done, they can simply sign out from the app.
-#### Be sure to let me know how is the app although more improvements will be made. You can connect with me on social media. Will write a blog about this project too. Do follow and star this repository. Suggestions are always welcomed. Thank you!
+<p align="center"><em>One-to-one messaging, addressed by email.</em></p>
 
-## Firebase setup
+<p align="center">
+  <a href="https://comms-chat.vercel.app/">Open Comms</a> &nbsp;·&nbsp;
+  <a href="docs/setup.md">Run locally</a> &nbsp;·&nbsp;
+  <a href="https://github.com/Maaz-Code/comms/issues/new/choose">Share feedback</a>
+</p>
 
-1. In [Firebase Authentication](https://console.firebase.google.com/project/comms-chatapp/authentication/providers), enable Google and keep **Link accounts that use the same email** selected. Confirm that `localhost` and `comms-chat.vercel.app` are authorized domains.
-2. [Register a GitHub OAuth app](https://github.com/settings/applications/new) named **Comms** with homepage `https://comms-chat.vercel.app`. Use the exact redirect URI shown by Firebase. For this project it is `https://comms-chatapp.firebaseapp.com/__/auth/handler`. Leave wildcard matching and device flow off and keep token expiration on.
-3. Enter the GitHub client ID and secret in Firebase's GitHub provider settings, enable the provider, and save. Keep the secret out of the repository and browser code. Comms requests `user:email` to access email addresses, including private ones.
-4. Run `npm ci` and `npm run dev`. Test each provider with a separate address, then test linking with the same email. Confirm that existing conversations remain accessible after signing out and back in.
+Comms is an open-source chat app. All you need to start a conversation is someone’s email address. Write to a friend, share a first draft with a collaborator, or pick up a conversation you left weeks ago. Messages arrive in real time and stay together in a single thread.
 
-### Trying New Chat locally
+I started Comms to learn how to build a chat application from end to end. The details that interested me most were the moments between messages. What happens to a half-written reply when you switch chats? Can you send someone a file before they’ve even joined?
 
-Use the Firebase CLI and Java to start a demo project with local authentication and chat storage. This setup was tested with Firebase CLI 16.0.1 and Java 25.
+## Start a conversation
 
-```sh
-firebase emulators:start --project demo-comms --only auth,firestore
-```
+Sign in with Google or GitHub and verify your email if prompted. Choose **New Chat** or press <kbd>⌘</kbd> + <kbd>K</kbd> on macOS or <kbd>Ctrl</kbd> + <kbd>K</kbd> on Windows and Linux. Search your conversations by name or email, or enter someone’s full address.
 
-In another terminal run `NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true npm run dev -- --webpack`. Choose a demo identity in the sign-in popup. A second browser profile lets you try the recipient’s side. Without this flag the app uses the configured Firebase project.
+**The first message starts the thread.** You can write to someone before they join. Check the address carefully and let them know separately. Comms sends no invitation, and the conversation will be waiting when they sign in with that verified address.
 
-### Firestore access
+## Between messages
 
-Both the app and Firestore rules require a verified email. With the Firebase CLI and Java installed, run the rules test against a local demo database.
+- **Room for an unfinished thought.** Switch conversations and your draft stays in the current tab. Refreshing or signing out clears unsent drafts.
+- **A choice about what stays.** Where file sharing is enabled, use the paperclip to send a document, photo, recording or video up to 10 MB. Files expire after 30 days unless you choose **Never expire**. The conversation keeps a record of what was shared.
+- **One inbox across sign-ins.** If your GitHub email already belongs to a Google account in Comms, choose **Link GitHub with Google** and select the matching account. Different email addresses keep separate histories.
 
-```sh
-firebase emulators:exec --project demo-comms --only firestore "node --test tests/*.test.mjs"
-```
+## Inside the project
 
-Deploy the updated Firestore rules before releasing New Chat. The first send writes the conversation and message together, so the message rule uses `getAfter()` to check membership in the same batch. Older rules reject this first send. From an authorized Firebase CLI session, deploy the rules with `firebase deploy --only firestore:rules --project comms-chatapp`. Existing users with unverified addresses will need to verify before opening chats.
+| Guide | What you’ll find |
+| --- | --- |
+| [Setup and deployment](docs/setup.md) | A local demo, testing tools, hosting and file storage |
+| [Architecture and system design](docs/architecture.md) | The technology choices, data model and real-time message flow |
+| [API reference](docs/api.md) | Attachment requests, responses, limits and error handling |
 
-## Contributions
-All kinds of ideas and contributions are welcomed. Make sure to create an issue first before contributing. Add specific labels and descriptions first. Looking forward to your work. [**IMPORTANT**]
+## Contributing
+
+If you have an idea or spot a bug, [open an issue](https://github.com/Maaz-Code/comms/issues/new/choose) before submitting a pull request. Choose the closest template, add relevant labels and describe the experience you’d like to improve.
+
+Created by [Maaz Ahmed](https://github.com/Maaz-Code) · [MIT License](LICENSE)

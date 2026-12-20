@@ -1,6 +1,6 @@
 import { collection, doc, serverTimestamp, writeBatch } from "firebase/firestore";
 
-function participants(email, recipient) {
+export function participants(email, recipient) {
     return [email.toLowerCase(), recipient.toLowerCase()].sort();
 }
 
@@ -24,7 +24,7 @@ export async function sendChatMessage(db, chat, sender, text) {
     await batch.commit();
 }
 
-function isValidEmail(email) {
+export function isValidEmail(email) {
     const [local, domain, extra] = email.split("@");
     if (!local || !domain || extra !== undefined) return false;
     if (email.length > 254 || local.length > 64) return false;
