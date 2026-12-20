@@ -12,9 +12,13 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    outputs:
+      package_changed: ${{ steps.package_changes.outputs.changed }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -29,4 +33,34 @@ jobs:
         run: npm run lint
 
       - name: Build
+        env:
+          NEXT_PUBLIC_ATTACHMENTS_ENABLED: "true"
         run: npm run build
+
+      - name: Check production attachment API
+        run: npm run test:smoke
+
+      - name: Check package files across the push
+        id: package_changes
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # A new branch has no previous commit.
+          if [[ "$BEFORE" =~ ^0+$ ]]; then
+            BEFORE=$(git hash-object -t tree /dev/null)
+          fi
+          files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- package.json package-lock.json)
+          if [[ -n "$files" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    needs: validate
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      needs.validate.outputs.package_changed == 'true'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/auto-release.yml

@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chatIdFor, recipientOptions } from "../utils/chat.mjs";
+import { chatIdFor, hasDraft, recipientOptions } from "../utils/chat.mjs";
 
 const chats = [
     { id: "old-id", username: "Ahmed", recipient: "One@example.org" },
     { id: "draft", username: "aisha", recipient: "aisha@example.org" },
 ];
 const search = input => recipientOptions(chats, input, "Me@example.org");
+
+test("a draft needs text or a file", () => {
+    assert.equal(hasDraft(), false);
+    assert.equal(hasDraft({ text: "  ", recipient: "friend@example.org" }), false);
+    assert.equal(hasDraft({ text: " Hello " }), true);
+    assert.equal(hasDraft({ text: "", file: { name: "report.pdf" } }), true);
+});
 
 test("search preserves the list order and finds names and emails regardless of case", () => {
     assert.deepEqual(search("").options, chats);

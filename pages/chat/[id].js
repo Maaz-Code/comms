@@ -11,6 +11,7 @@ import { auth, db } from "../../firebaseconfig";
 import { useChats } from "../../components/ChatSession";
 import { AttachmentDraft, AttachmentMessage, AttachmentPicker } from "../../components/Attachment";
 import { attachmentsEnabled } from "../../utils/attachments.mjs";
+import { hasDraft } from "../../utils/chat.mjs";
 
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
@@ -59,6 +60,17 @@ function EmptyChat({ chat }) {
 function Composer({ chat }) {
     const { editDraft, send, composer } = useChats();
     const { text = "", sending, error, file } = chat.draft ?? {};
+    const hadFile = useRef(false);
+
+    // Each conversation has its own composer. Ignore uploads finishing in other chats.
+    useEffect(() => {
+        const input = composer.current;
+        if (hadFile.current && !file && input && document.activeElement === document.body) {
+            input.focus({ preventScroll: true });
+            input.setSelectionRange(input.value.length, input.value.length);
+        }
+        hadFile.current = !!file;
+    }, [file, composer]);
 
     return (
         <Flex as="form" direction="column" gap={2} p={3} borderTopWidth="1px"
@@ -84,11 +96,9 @@ function Composer({ chat }) {
                 <IconButton
                     aria-label={file ? "Send file" : "Send message"}
                     type="submit"
-                    bg="#1E293B"
-                    color="white"
-                    _hover={{ bg: "#1E293B" }}
+                    className="send-button"
                     loading={!!sending}
-                    disabled={(!text.trim() && !file) || sending}
+                    disabled={!hasDraft(chat.draft) || sending}
                 >
                     <Send size={18} />
                 </IconButton>
@@ -118,7 +128,7 @@ const History = memo(function History({ snapshot, email }) {
                 py={2}
             >
                 {attachment && (attachmentsEnabled
-                    ? <AttachmentMessage time={time} file={attachment} chatId={message.ref.parent.parent.id} id={message.id} />
+                    ? <AttachmentMessage time={time} file={attachment} chatId={message.ref.parent.parent.id} id={message.id} fromMe={fromMe} />
                     : <Text fontSize="sm">File sharing is unavailable.</Text>)}
                 {text && <Text overflowWrap="anywhere" whiteSpace="pre-wrap">{text}</Text>}
                 {(!attachment || !attachmentsEnabled) && time}

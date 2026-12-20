@@ -282,11 +282,22 @@
     color: #b9d0ec;
 }
 
+.send-button {
+    background-color: #1E293B;
+    color: white;
+    transition: background-color 150ms ease;
+
+    @media (hover: hover) {
+        &:enabled:hover { background-color: #334155; }
+    }
+    &:enabled:active { background-color: #0F172A; }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .circles li, .headerText svg, .typing-dots i, .login-exit .message-tile, .login-exit .auth-icon {
         animation: none;
     }
-    .message-tile, .message-tile .message-outline, .message-content img { transition: none; }
+    .send-button, .message-tile, .message-tile .message-outline, .message-content img { transition: none; }
     .message-tile[data-state="busy"] { transform: none; }
     .auth-card button {
         transition: none;

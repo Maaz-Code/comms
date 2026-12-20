@@ -1,18 +1,38 @@
-import { Box, Button, Dialog, Flex, IconButton, Image, Portal, Text } from "@chakra-ui/react";
+import { Box, Button, Dialog, Flex, IconButton, Image, Portal, Spinner, Text } from "@chakra-ui/react";
 import { Clock, Download, Eye, EyeOff, FileText, Film, ImageIcon, Infinity as Forever, Music, Paperclip, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { auth } from "../firebaseconfig";
-import { attachmentRequest, attachmentsEnabled, fileError, fileSize, limits, mediaType } from "../utils/attachments.mjs";
+import {
+    attachmentErrorMessage, attachmentsEnabled, downloadAttachment, fileAvailability,
+    fileError, fileSize, limits, mediaType,
+} from "../utils/attachments.mjs";
 import { useChats } from "./ChatSession";
 
-function FileInfo({ file, type, time, previewButton }) {
+function FileName({ name }) {
+    const [expanded, setExpanded] = useState(false);
+    // Let CSS shorten the beginning while keeping the end and extension visible.
+    const dot = name.lastIndexOf(".");
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const prefix = Array.from(stem).slice(0, -4).join("");
+    return (
+        <Flex as="button" type="button" minW={0} textAlign="start" fontSize="sm" fontWeight="semibold" cursor="pointer"
+            title={name} aria-label={name} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? <Text as="span" overflowWrap="anywhere" whiteSpace="pre-wrap" dir="auto">{name}</Text> : <>
+                <Text as="span" truncate whiteSpace="pre" dir="auto">{prefix}</Text>
+                <Text as="span" truncate whiteSpace="pre" flexShrink={0} maxW="100%">{name.slice(prefix.length)}</Text>
+            </>}
+        </Flex>
+    );
+}
+
+function FileInfo({ file, type, time, previewButton, expired }) {
     const Icon = { image: ImageIcon, video: Film, audio: Music }[type.split("/")[0]] ?? FileText;
     return (
-        <Flex gap={3} align="center" minW={0}>
+        <Flex gap={3} align="center" minW={0} opacity={expired ? 0.65 : 1}>
             <Icon size={22} style={{ flexShrink: 0 }} />
             <Box minW={0} flex={1}>
                 <Flex align="center" justify="space-between" gap={1}>
-                    <Text fontSize="sm" fontWeight="semibold" overflowWrap="anywhere" dir="auto">{file.name}</Text>
+                    <FileName name={file.name} />
                     {previewButton}
                 </Flex>
                 <Flex justify="space-between" gap={1} wrap="wrap">
@@ -102,11 +122,12 @@ export function AttachmentPicker({ chat }) {
                                     change({ file: null, uploadedId: null });
                                     close();
                                 }}>Remove</Button>}
-                                <Button bg="#1E293B" color="white" onClick={() => {
+                                <Button className="send-button" onClick={() => {
                                     close();
-                                    if (localPreview) return;
-                                    void send(chat);
-                                }}>{localPreview ? "Done" : "Send file"}</Button>
+                                    if (!localPreview) void send(chat);
+                                }}>
+                                    {localPreview ? "Done" : "Send file"}
+                                </Button>
                             </Dialog.Footer>
                         </Dialog.Content>
                     </Dialog.Positioner>
@@ -136,46 +157,37 @@ export function AttachmentDraft({ chat }) {
     );
 }
 
-export function AttachmentMessage({ file, chatId, id, time }) {
+export function AttachmentMessage({ file, chatId, id, time, fromMe }) {
     const [preview, setPreview] = useState(null);
-    const [busy, setBusy] = useState(false);
+    const [busy, setBusy] = useState(null);
     const [error, setError] = useState("");
     const expiry = file.expiresAt?.toMillis();
-    const [expired, setExpired] = useState(() => expiry <= Date.now());
+    const [now, setNow] = useState(Date.now);
+    const { label, expired, soon, nextChange } = fileAvailability(expiry, now);
     const type = mediaType(file.contentType);
     useEffect(() => {
-        if (!expiry || expired) return;
-        let timer;
-        function check() {
-            const remaining = expiry - Date.now();
-            if (remaining > 0) timer = setTimeout(check, Math.min(remaining, 2_147_483_647));
-            else setExpired(true);
-        }
-        check();
+        if (!nextChange) return;
+        // A 30-day delay exceeds the browser's maximum timeout.
+        const delay = Math.min(nextChange - Date.now(), 2_147_483_647);
+        const timer = setTimeout(() => setNow(Date.now()), delay);
         return () => clearTimeout(timer);
-    }, [expiry, expired]);
+    }, [nextChange, now]);
 
-    async function open(download) {
-        setBusy(true);
+    async function open(action) {
+        setBusy(action);
         setError("");
         try {
-            let data = preview;
-            if (!data) {
-                const { url } = await attachmentRequest(auth.currentUser, "download", { chatId, id });
-                const response = await fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" });
-                if (!response.ok) throw new Error("File unavailable.");
-                data = await response.blob();
-            }
-            if (!download) return setPreview(data.slice(0, data.size, type));
+            const data = preview ?? await downloadAttachment(auth.currentUser, chatId, id);
+            if (action === "preview") return setPreview(data.slice(0, data.size, type));
             const link = document.createElement("a");
             link.href = URL.createObjectURL(data.slice(0, data.size, "application/octet-stream"));
             link.download = file.name;
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 1000);
         } catch (error) {
-            setError(error.message);
+            setError(attachmentErrorMessage(error));
         } finally {
-            setBusy(false);
+            setBusy(null);
         }
     }
 
@@ -183,29 +195,27 @@ export function AttachmentMessage({ file, chatId, id, time }) {
     const previewButton = !expired && type !== "application/octet-stream" && (
         <IconButton size="2xs" variant="plain" color="inherit" minW="24px" h="24px"
             aria-label={previewLabel} title={previewLabel} aria-expanded={!!preview}
-            disabled={busy} onClick={() => preview ? setPreview(null) : open(false)}>
-            {preview ? <EyeOff size={16} /> : <Eye size={16} />}
+            disabled={!!busy} aria-busy={busy === "preview"} onClick={() => preview ? setPreview(null) : open("preview")}>
+            {busy === "preview" ? <Spinner boxSize="16px" /> : preview ? <EyeOff size={16} /> : <Eye size={16} />}
         </IconButton>
     );
 
     return (
         <Flex direction="column" gap={1} w="min(15rem, 67vw)" maxW="100%">
-            <FileInfo file={file} type={type} time={time} previewButton={previewButton} />
-            {expired ? <Text fontSize="xs">File expired</Text> : <>
-                {preview && <Preview file={preview} type={type} name={file.name} />}
-                <Flex align="center" justify="space-between" gap={2} fontSize="xs">
-                    <Flex align="center" gap={1} opacity={0.8}>
-                        {expiry ? <><Clock size={13} /> Expires {new Date(expiry).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</>
-                            : <><Forever size={15} /> Never expires</>}
-                    </Flex>
-                    <Button size="xs" variant="plain" color="inherit" px={0} h="26px" gap={1}
-                        _hover={{ textDecoration: "underline" }} disabled={busy} onClick={() => open(true)}>
-                        <Download size={14} /> Download
-                    </Button>
+            <FileInfo file={file} type={type} time={time} previewButton={previewButton} expired={expired} />
+            {!expired && preview && <Preview file={preview} type={type} name={file.name} />}
+            <Flex align="center" justify="space-between" gap={1} fontSize="xs">
+                <Flex align="center" gap={1} opacity={soon ? 1 : 0.8}
+                    color={soon ? (fromMe ? "#FCD34D" : "#92400E") : "inherit"}>
+                    {expiry == null ? <Forever size={15} /> : <Clock size={13} />} {label}
                 </Flex>
-                {busy && <Text role="status" fontSize="xs">Loading file…</Text>}
-                {error && <Text role="alert" fontSize="xs">{error}</Text>}
-            </>}
+                {!expired && <Button size="xs" variant="plain" color="inherit" px={0} h="26px" gap={1}
+                    _hover={{ textDecoration: "underline" }} disabled={!!busy} aria-busy={busy === "download"}
+                    onClick={() => open("download")}>
+                    {busy === "download" ? <Spinner boxSize="14px" /> : <Download size={14} />} Download
+                </Button>}
+            </Flex>
+            {!expired && error && <Text role="alert" fontSize="xs">{error}</Text>}
         </Flex>
     );
 }

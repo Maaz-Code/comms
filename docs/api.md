@@ -99,4 +99,6 @@ Application errors return a JSON object with an `error` string. For example, a s
 | 503 | File sharing is disabled, misconfigured or temporarily unavailable. Check the [deployment settings](setup.md#enable-file-sharing) and server logs. |
 | 507 | The upload would exceed shared capacity. Contact the administrator. |
 
-Malformed JSON and oversized request bodies can be rejected by Next.js before the handler runs. Direct Blob transfers have their own HTTP responses. See [limits and maintenance](setup.md#operating-the-shared-store) for quota values and cleanup timing.
+Malformed JSON and oversized request bodies can be rejected by Next.js before the handler runs. The chat displays specific API errors when available. Network failures show “Connection failed. Please try again.” Unexpected errors, including HTML or invalid JSON responses, show “Something went wrong. Please try again.” See the [deployment checks](setup.md#4-deploy-and-verify) for troubleshooting.
+
+Direct Blob transfers have their own HTTP responses. See [limits and maintenance](setup.md#operating-the-shared-store) for quota values and cleanup timing.

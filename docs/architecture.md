@@ -84,7 +84,9 @@ sequenceDiagram
 
 [The browser](../utils/attachments.mjs) uploads directly with progress and cancellation. [The server](../utils/attachments.server.mjs) checks the intended recipient and chat ID for a new conversation. It creates the chat only when the upload is verified. Repeating completion with the same ID avoids duplicate messages after a lost response.
 
-Every upload starts with automatic expiry. For **Never expire**, the server clears the storage expiry after checking the object. The app checks its own access deadline because physical deletion can happen later. Expired files keep their message cards.
+Every upload starts with automatic expiry. For **Never expire**, the server clears the storage expiry after checking the object. The app checks its own access deadline because physical deletion can happen later. [Attachment cards](../components/Attachment.js) switch to **Expires tomorrow** and **Expires today** at local midnight without reading Firestore again. At the deadline the card stays visible with **File expired** and hides the preview and download controls.
+
+The sidebar and composer use the same draft check. A paperclip marks an unsent attachment. Sending or removing the attachment returns focus to the active conversation's message field and preserves any text draft. Select a shortened filename to expand it. Downloads always use the original name.
 
 ### Trust and failure boundaries
 
@@ -96,4 +98,6 @@ Every upload starts with automatic expiry. For **Never expire**, the server clea
 
 ## Delivery
 
-[CI](../.github/workflows/ci.yml) runs `npm ci`, lint and the production build on pull requests and pushes to `main`. Run the [emulator suite](setup.md#test-and-build) separately. The [release workflow](../.github/workflows/auto-release.yml) runs when a push to `main` changes the manifest or lockfile. After a successful build, it creates a release for the package version if the corresponding tag is absent.
+[CI](../.github/workflows/ci.yml) installs dependencies, runs lint, builds with file sharing enabled and checks the production attachment API on pull requests and pushes to `main`. Run the [emulator suite](setup.md#test-and-build) separately.
+
+After validation succeeds, CI calls [Auto Release](../.github/workflows/auto-release.yml) only for pushes to `main` that change `package.json` or `package-lock.json`. If the version tag is absent, the release job tags the exact commit CI validated and publishes the GitHub release. Pull requests, failed checks and cancelled validations skip release.

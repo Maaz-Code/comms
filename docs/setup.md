@@ -29,6 +29,7 @@ Open [localhost:3000](http://localhost:3000) in two browser profiles. Choose a d
 | `npm run lint:fix` | Apply automatic ESLint fixes |
 | `node --test tests/*.test.mjs` | Run unit tests. Firestore tests skip without an emulator |
 | `npm run build` | Create a production build |
+| `npm run test:smoke` | Check the attachment API in a production build with file sharing enabled |
 | `npm start` | Serve the production build locally using the configured Firebase project |
 
 Stop any running Firestore emulator before running the full suite. This command starts its own demo database and shuts it down after the tests.
@@ -38,6 +39,15 @@ firebase emulators:exec --project demo-comms --only firestore "node --test tests
 ```
 
 The suite covers recipient search, chat identity, permissions, concurrent sends, attachment expiry and storage reservations. It simulates Blob operations. Test a real upload and download separately before release.
+
+To check the production bundle, run these commands outside the emulators.
+
+```sh
+NEXT_PUBLIC_ATTACHMENTS_ENABLED=true npm run build
+npm run test:smoke
+```
+
+The [smoke test](../tests/attachments.smoke.mjs) starts a local production server with a temporary key. It disables Node's support for loading ES modules through `require()` to catch the Firebase Admin startup failure seen on Vercel. It expects JSON responses with status 405 for GET and 401 for an unsigned POST. It needs no live credentials and reads no chat or file data.
 
 ## Configure a deployment
 
@@ -89,6 +99,8 @@ Paste just the values, without the JSON quotation marks. The private key can con
 ### 4. Deploy and verify
 
 Deploy the revision containing the attachment code after saving the variables. If that revision is already live, [redeploy it to apply the new variables](https://vercel.com/docs/environment-variables/managing-environment-variables). Open a conversation, select the paperclip beside **Send**, and send a small file with **Never expire** unchecked. Confirm the other participant can download it.
+
+To check whether the API starts, open `/api/attachments` in a browser on the deployed site. A healthy route responds with HTTP 405 and `{"error":"Use POST."}`. This check reads no files. If you get an HTML 500 page, check the Vercel runtime logs for that route. For `ERR_REQUIRE_ESM` involving `jwks-rsa` and `jose`, confirm the deployment uses the default `npm run build` and includes `firebase-admin` in [`transpilePackages`](../next.config.js). This lets Turbopack bundle Firebase Admin's authentication dependencies.
 
 If the dialog only offers a local preview, check that `NEXT_PUBLIC_ATTACHMENTS_ENABLED` was `true` when Vercel built the deployment. If sending reports that file sharing is unavailable, check the Production store connection, the three Firebase variables and that emulator flags are unset.
 

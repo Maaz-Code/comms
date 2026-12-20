@@ -1,12 +1,13 @@
 {
   "name": "comms",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "packageManager": "npm@11.19.1",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "test:smoke": "node --no-experimental-require-module --test tests/attachments.smoke.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"
   },

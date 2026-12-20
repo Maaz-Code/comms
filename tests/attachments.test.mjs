@@ -4,7 +4,9 @@ import { deleteApp, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import mime from "mime";
 import { attachmentAction, storageType } from "../utils/attachments.server.mjs";
-import { fileError, limits, mediaType } from "../utils/attachments.mjs";
+import {
+    attachmentErrorMessage, attachmentRequest, downloadAttachment, fileAvailability, fileError, limits, mediaType,
+} from "../utils/attachments.mjs";
 import { chatIdFor } from "../utils/chat.mjs";
 
 const sender = { uid: "alice", email: "Alice@example.com" };
@@ -14,6 +16,38 @@ const chatId = await chatIdFor(sender.email, recipient.email);
 const file = { name: "photo.jpg", type: "image/jpeg", size: 4_000_000 };
 const prepare = { action: "prepare", recipient: recipient.email, ...file };
 const day = 86_400_000;
+
+test("attachment requests handle HTML server errors and preserve API messages", async t => {
+    const user = { getIdToken: async () => "test-token" };
+    const request = () => attachmentRequest(user, "download", {});
+    const fetch = t.mock.method(globalThis, "fetch", async () =>
+        new Response("<!DOCTYPE html>", { status: 500, headers: { "Content-Type": "text/html" } }));
+    await assert.rejects(request, { message: "Something went wrong. Please try again." });
+    fetch.mock.mockImplementation(async () => Response.json({ error: "File expired." }, { status: 410 }));
+    await assert.rejects(request, error => attachmentErrorMessage(error) === "File expired.");
+});
+
+test("network failures use a connection message and unexpected errors stay private", async t => {
+    const user = { getIdToken: async () => "test-token" };
+    const offline = () => { throw new TypeError("Failed to fetch"); };
+    const fetch = t.mock.method(globalThis, "fetch", offline);
+    const connectionError = error => attachmentErrorMessage(error) === "Connection failed. Please try again.";
+    await assert.rejects(attachmentRequest(user, "prepare", {}), connectionError);
+    fetch.mock.mockImplementationOnce(() => Response.json({ url: "https://example.com/file" }));
+    await assert.rejects(downloadAttachment(user, chatId, "id"), connectionError);
+    assert.equal(attachmentErrorMessage(new Error("Internal details")), "Something went wrong. Please try again.");
+});
+
+test("availability changes at local midnight and precisely at expiry", () => {
+    const expiry = new Date(2026, 2, 9, 15).getTime();
+    const dayBefore = new Date(2026, 2, 8).getTime();
+    const dayOf = new Date(2026, 2, 9).getTime();
+    assert.deepEqual(fileAvailability(undefined, expiry), { label: "Never expires" });
+    assert.equal(fileAvailability(expiry, dayBefore - 1).nextChange, dayBefore);
+    assert.deepEqual(fileAvailability(expiry, dayBefore), { label: "Expires tomorrow", soon: true, nextChange: dayOf });
+    assert.deepEqual(fileAvailability(expiry, dayOf), { label: "Expires today", soon: true, nextChange: expiry });
+    assert.deepEqual(fileAvailability(expiry, expiry), { label: "File expired", expired: true });
+});
 
 test("validate files and restrict inline previews to supported media", () => {
     assert.equal(fileError({ ...file, size: limits.fileBytes }), "");

@@ -2,8 +2,8 @@ import { collection, FieldPath, limit, onSnapshot, orderBy, query, updateDoc, wh
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useCollection } from "react-firebase-hooks/firestore";
 import { db } from "../firebaseconfig";
-import { chatIdFor, sendChatMessage } from "../utils/chat.mjs";
-import { sendAttachment } from "../utils/attachments.mjs";
+import { chatIdFor, hasDraft, sendChatMessage } from "../utils/chat.mjs";
+import { attachmentErrorMessage, sendAttachment } from "../utils/attachments.mjs";
 import getChatDisplayName from "../utils/getChatDisplayName";
 import getOtherEmail from "../utils/getOtherEmail";
 
@@ -134,7 +134,7 @@ export function ChatSession({ user, children }) {
     const draftChats = [];
     const conversations = [];
     for (const chat of chatsById.values()) {
-        if (chat.draft?.text?.trim() || chat.draft?.file) draftChats.push(chat);
+        if (hasDraft(chat.draft)) draftChats.push(chat);
         else if (saved.has(chat.id)) conversations.push(chat);
     }
     draftChats.sort((a, b) => b.draft.editedAt - a.draft.editedAt);
@@ -170,7 +170,7 @@ export function ChatSession({ user, children }) {
     async function send(chat) {
         const { id, draft } = chat;
         const text = draft?.text;
-        if ((!text?.trim() && !draft?.file) || draft.sending || uploads.current.has(id)) return;
+        if (!hasDraft(draft) || draft.sending || uploads.current.has(id)) return;
 
         if (draft.file) {
             const controller = new AbortController();
@@ -185,7 +185,7 @@ export function ChatSession({ user, children }) {
                     return { recipient: draft.recipient, text, editedAt: draft.editedAt };
                 });
             } catch (error) {
-                update({ sending: false, error: controller.signal.aborted ? "Upload cancelled." : error.message });
+                update({ sending: false, error: controller.signal.aborted ? "Upload cancelled." : attachmentErrorMessage(error) });
             } finally {
                 uploads.current.delete(id);
             }

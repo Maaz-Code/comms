@@ -1,11 +1,12 @@
 import { Avatar, Button, Flex, Spinner, Text, useDisclosure } from "@chakra-ui/react";
 import { signOut } from "firebase/auth";
-import { Plus } from "lucide-react";
+import { Paperclip, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useRef, useState } from "react";
 import { auth } from "../firebaseconfig";
 import { toaster } from "../utils/toasters";
+import { hasDraft } from "../utils/chat.mjs";
 import { useChats } from "./ChatSession";
 import NewChat from "./NewChat";
 
@@ -67,7 +68,12 @@ function ChatList({ activeChatId }) {
             <Link href={`/chat/${encodeURIComponent(id)}`} aria-current={id === activeChatId ? "page" : undefined}>
                 <Avatar.Root><Avatar.Fallback name={username} /></Avatar.Root>
                 <Text truncate>{username}</Text>
-                {(draft?.text?.trim() || draft?.file) && <Text fontSize="xs" color="fg.muted" ml="auto">{draft.sending ? "Sending…" : "Draft"}</Text>}
+                {hasDraft(draft) && (
+                    <Flex align="center" gap={1} fontSize="xs" color="fg.muted" ml="auto" flexShrink={0}>
+                        {draft.file && !draft.sending && <Paperclip size={13} aria-label="Attachment" />}
+                        {draft.sending ? "Sending…" : "Draft"}
+                    </Flex>
+                )}
             </Link>
         </Flex>
     ));

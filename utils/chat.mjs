@@ -1,5 +1,9 @@
 import { collection, doc, serverTimestamp, writeBatch } from "firebase/firestore";
 
+export function hasDraft(draft) {
+    return Boolean(draft?.text?.trim() || draft?.file);
+}
+
 export function participants(email, recipient) {
     return [email.toLowerCase(), recipient.toLowerCase()].sort();
 }
