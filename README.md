@@ -21,7 +21,7 @@ Sign in with Google or GitHub and verify your email if prompted. Choose **New Ch
 ## Between messages
 
 - **Room for an unfinished thought.** Switch conversations and your draft stays in the current tab. Refreshing or signing out clears unsent drafts.
-- **A choice about what stays.** Where file sharing is enabled, use the paperclip to send a document, photo, recording or video up to 10 MB. Files expire after 30 days unless you choose **Never expire**. The conversation keeps a record of what was shared.
+- **A choice about what stays.** Where file sharing is enabled, use the paperclip for documents, photos and video, or the microphone to record a voice note up to 10 MB. Files expire after 30 days unless you choose **Never expire**. The conversation keeps a record of what was shared.
 - **One inbox across sign-ins.** If your GitHub email already belongs to a Google account in Comms, choose **Link GitHub with Google** and select the matching account. Different email addresses keep separate histories.
 
 ## Inside the project

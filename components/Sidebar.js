@@ -1,6 +1,6 @@
 import { Avatar, Button, Flex, Spinner, Text, useDisclosure } from "@chakra-ui/react";
 import { signOut } from "firebase/auth";
-import { Paperclip, Plus } from "lucide-react";
+import { Mic, Paperclip, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/router";
 import { useEffect, useRef, useState } from "react";
@@ -70,7 +70,9 @@ function ChatList({ activeChatId }) {
                 <Text truncate>{username}</Text>
                 {hasDraft(draft) && (
                     <Flex align="center" gap={1} fontSize="xs" color="fg.muted" ml="auto" flexShrink={0}>
-                        {draft.file && !draft.sending && <Paperclip size={13} aria-label="Attachment" />}
+                        {draft.file && !draft.sending && (draft.file.name.startsWith("voice-note-")
+                            ? <Mic size={13} aria-label="Voice note" />
+                            : <Paperclip size={13} aria-label="Attachment" />)}
                         {draft.sending ? "Sending…" : "Draft"}
                     </Flex>
                 )}

@@ -54,6 +54,7 @@ test("validate files and restrict inline previews to supported media", () => {
     for (const size of [0, -1, 1.5, limits.fileBytes + 1]) assert.ok(fileError({ ...file, size }));
     assert.ok(fileError({ ...file, name: "../file" }));
     assert.equal(mediaType(file.type), file.type);
+    assert.equal(mediaType("audio/webm;codecs=opus"), "audio/webm");
     assert.equal(mediaType("video/mp4"), "video/mp4");
     assert.equal(mediaType("image/svg+xml"), "application/octet-stream");
     assert.equal(mediaType("text/html"), "application/octet-stream");

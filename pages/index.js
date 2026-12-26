@@ -8,7 +8,6 @@ export default function Home({ user }) {
       <Head>
         <title>Comms</title>
         <meta name="description" content="Real-time messaging with Comms." />
-        <link rel="icon" href="/favicon.ico" />
       </Head>
       <Sidebar user={user} />
       <Center as="main" display={{ base: "none", md: "flex" }} flex={1} bg="bg.subtle">

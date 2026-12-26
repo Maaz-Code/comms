@@ -1,7 +1,7 @@
 import { Box, Button, Center, Flex, Stack, Text, useMediaQuery } from "@chakra-ui/react";
 import { GithubAuthProvider, GoogleAuthProvider, linkWithCredential, signInWithPopup, signOut } from "firebase/auth";
 import { motion, useIsPresent } from "framer-motion";
-import { Check, CheckCheck, Link2, MessageSquare, MessageSquareMore } from "lucide-react";
+import { Check, CheckCheck, Link2, MessageSquare, MessageSquareMore, Zap } from "lucide-react";
 import Head from "next/head";
 import Image from "next/image";
 import { useState } from "react";
@@ -30,7 +30,7 @@ function MessageTile({ busy }) {
     return (
         <Box className="message-tile" data-state={!present ? "success" : busy ? "busy" : "idle"}
             bgColor="#B9D0EC" w="fit-content" p={7} mb={4} rounded="3xl" aria-hidden="true">
-            <MessageSquare className="message-outline" size={108} color="black" />
+            <MessageSquare className="message-outline" size={108} color="#1E293B" />
             <div className="message-content">
                 {!present ? (
                     <Check size={46} strokeWidth={3} color="black" />
@@ -38,6 +38,7 @@ function MessageTile({ busy }) {
                     <span className="typing-dots"><i /><i /><i /></span>
                 ) : (
                     <>
+                        <span className="typing-dots login-typing-dots"><i /><i /><i /></span>
                         <Image className="google-preview" src="/auth/google.svg" alt="" width={36} height={36} />
                         <Image className="github-preview" src="/auth/github.svg" alt="" width={36} height={36} />
                     </>
@@ -196,7 +197,7 @@ export default function Login({ user, sessionError, setLinking }) {
                     ))}
                 </ul>
             </div>
-            <Center minH="100dvh" px={4} bgColor="#B9D0EC">
+            <Center minH="100dvh" px={4} bgColor="#B9D0EC" position="relative">
                 <Flex flexDirection="column" align="center" position="relative" maxW="full">
                     <Text className="headerText">
                         Comms
@@ -211,6 +212,15 @@ export default function Login({ user, sessionError, setLinking }) {
                             ? <VerifyEmail key={user.uid} user={user} />
                             : <SignIn sessionError={sessionError} setLinking={setLinking} />}
                     </Stack>
+                </Flex>
+                <Flex as="footer" position="absolute" bottom="calc(env(safe-area-inset-bottom) + 1rem)"
+                    left={0} right={0} justify="center" align="center" gap={1.5}
+                    color="#1E293B" fontSize="sm" aria-label="Made with a lightning bolt by Maaz">
+                    <Text>Made with</Text>
+                    <Zap size={15} fill="currentColor" aria-hidden="true" />
+                    <Text as="span">by</Text>
+                    <a className="login-credit-link" href="https://github.com/Maaz-Code"
+                        target="_blank" rel="noopener noreferrer">Maaz</a>
                 </Flex>
             </Center>
         </motion.div>

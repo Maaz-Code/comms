@@ -41,8 +41,9 @@ export function fileAvailability(expiry, now) {
 
 // Everything else (including SVG and HTML) stays an opaque download.
 export function mediaType(type) {
-    return /^(image\/(jpeg|png|webp|gif|avif)|video\/(mp4|webm|quicktime)|audio\/(mpeg|wav|ogg|mp4|webm))$/.test(type)
-        ? type : "application/octet-stream";
+    const normalized = typeof type === "string" ? type.split(";")[0].trim().toLowerCase() : "";
+    return /^(image\/(jpeg|png|webp|gif|avif)|video\/(mp4|webm|quicktime)|audio\/(mpeg|wav|ogg|mp4|webm))$/.test(normalized)
+        ? normalized : "application/octet-stream";
 }
 
 const unexpected = "Something went wrong. Please try again.";

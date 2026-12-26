@@ -167,10 +167,23 @@
     }
 }
 
+.login-typing-dots {
+    grid-area: 1 / 1;
+    transition: transform 150ms, opacity 150ms;
+}
+
+.login-credit-link {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: none;
+    &:hover, &:focus-visible { text-decoration: underline; }
+}
+
 // Keep the provider preview aligned with keyboard focus as well as the pointer.
 @mixin preview($name) {
     .message-tile[data-state="idle"] {
         .message-outline { fill: #0d1117; }
+        .login-typing-dots { opacity: 0; transform: scale(0.85); }
         .#{$name}-preview { opacity: 1; transform: scale(1); }
     }
 }

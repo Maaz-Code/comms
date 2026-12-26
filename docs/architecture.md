@@ -4,6 +4,8 @@
 
 Comms has two paths for sending a message. The browser writes text directly to Firestore. An attachment goes through a server authorization step because every conversation draws on the same storage allowance. Both paths produce a message in the same Firestore collection, so the recipient sees either kind of message through one live query.
 
+Voice notes use the browser's `MediaRecorder` API and then follow the existing attachment path. Audio playback uses an app-styled player backed by the browser audio element. No separate storage service or message type is needed.
+
 ## System overview
 
 ```mermaid
@@ -32,6 +34,10 @@ flowchart LR
 | Delivery | GitHub Actions, Vercel | Build checks, releases, hosting and file storage |
 
 [package.json](../package.json) lists the scripts and dependency ranges. [package-lock.json](../package-lock.json) pins the dependency tree for `npm ci`.
+
+## Progressive web app
+
+[The web manifest](../public/manifest.json) supplies the install name, display mode, colors and 192 px and 512 px icons. The circular PWA icons and browser favicon use the message mark from the sign-in screen. [The service worker](../public/sw.js), registered by the app shell, precaches only the offline page and install assets. It tries network navigation first and falls back to the offline page when navigation fails. It does not cache authenticated pages, Firestore data or attachment requests, so messages and files remain available only while online. See [setup](setup.md#install-comms) for install steps.
 
 ## Identity and session state
 
@@ -82,7 +88,7 @@ sequenceDiagram
     R->>B: GET file
 ```
 
-[The browser](../utils/attachments.mjs) uploads directly with progress and cancellation. [The server](../utils/attachments.server.mjs) checks the intended recipient and chat ID for a new conversation. It creates the chat only when the upload is verified. Repeating completion with the same ID avoids duplicate messages after a lost response.
+[The browser](../utils/attachments.mjs) uploads directly with progress and cancellation. Voice notes are recorded with `MediaRecorder`, reviewed in the attachment dialog, and sent through the same upload flow. Audio attachments and voice notes use the custom [audio player](../components/Audio.js). [The server](../utils/attachments.server.mjs) checks the intended recipient and chat ID for a new conversation. It creates the chat only when the upload is verified. Repeating completion with the same ID avoids duplicate messages after a lost response.
 
 Every upload starts with automatic expiry. For **Never expire**, the server clears the storage expiry after checking the object. The app checks its own access deadline because physical deletion can happen later. [Attachment cards](../components/Attachment.js) switch to **Expires tomorrow** and **Expires today** at local midnight without reading Firestore again. At the deadline the card stays visible with **File expired** and hides the preview and download controls.
 

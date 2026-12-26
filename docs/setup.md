@@ -17,7 +17,7 @@ In a second terminal, start Next.js with the demo project.
 NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true NEXT_PUBLIC_ATTACHMENTS_ENABLED=false npm run dev -- --webpack
 ```
 
-Open [localhost:3000](http://localhost:3000) in two browser profiles. Choose a different demo identity in each sign-in popup. From one profile, start a conversation with the other address. Send a message and check that it appears in both windows. The paperclip opens a local preview in this mode.
+Open [localhost:3000](http://localhost:3000) in two browser profiles. Choose a different demo identity in each sign-in popup. From one profile, start a conversation with the other address. Send a message and check that it appears in both windows. The paperclip opens a local preview in this mode. Voice notes can be recorded and previewed locally, but cannot be uploaded while file sharing is disabled.
 
 > **Check your project before sending.** Running `npm run dev` without the emulator flag connects to the Firebase project in [firebaseconfig.js](../firebaseconfig.js). The checked-in configuration points to the live Comms project. The emulator flag only applies in development.
 
@@ -67,6 +67,12 @@ firebase deploy --only firestore:rules --project YOUR_PROJECT_ID
 
 Import the repository into [Vercel](https://vercel.com/dashboard) as a Next.js project with Node.js 24. Deploy the production branch. Text chat needs no Blob credentials. Sign in with each provider, test linking with the same email, and verify that history survives sign-out.
 
+### Install Comms
+
+Comms includes a web app manifest, app icons and a service worker. On a supported browser, open the deployed HTTPS site and use the browser's install option (on iOS, use **Share → Add to Home Screen**). The app opens in a standalone window after installation.
+
+The service worker keeps the offline page and install assets available. When a page navigation cannot reach the network, it shows the offline page with a retry link. Conversations, sign-in and file sharing still require a network connection. Local development on `localhost` can also register the service worker; clear the site's stored data in browser settings if you need to reset it during development.
+
 ## Enable file sharing
 
 Firebase authenticates users and stores message details. Vercel Blob stores the files. Firebase Storage can stay disabled.
@@ -98,7 +104,7 @@ Paste just the values, without the JSON quotation marks. The private key can con
 
 ### 4. Deploy and verify
 
-Deploy the revision containing the attachment code after saving the variables. If that revision is already live, [redeploy it to apply the new variables](https://vercel.com/docs/environment-variables/managing-environment-variables). Open a conversation, select the paperclip beside **Send**, and send a small file with **Never expire** unchecked. Confirm the other participant can download it.
+Deploy the revision containing the attachment code after saving the variables. If that revision is already live, [redeploy it to apply the new variables](https://vercel.com/docs/environment-variables/managing-environment-variables). Open a conversation, select the paperclip beside **Send**, and send a small file with **Never expire** unchecked. Confirm the other participant can download it. Also record and send a short voice note, then confirm it plays for both participants.
 
 To check whether the API starts, open `/api/attachments` in a browser on the deployed site. A healthy route responds with HTTP 405 and `{"error":"Use POST."}`. This check reads no files. If you get an HTML 500 page, check the Vercel runtime logs for that route. For `ERR_REQUIRE_ESM` involving `jwks-rsa` and `jose`, confirm the deployment uses the default `npm run build` and includes `firebase-admin` in [`transpilePackages`](../next.config.js). This lets Turbopack bundle Firebase Admin's authentication dependencies.
 

@@ -1,6 +1,8 @@
 import { ChakraProvider, Center, ClientOnly, Spinner, defaultSystem } from "@chakra-ui/react"
 import { AnimatePresence } from 'framer-motion';
 import { useState } from 'react';
+import { useEffect } from 'react';
+import Head from 'next/head';
 import { useIdToken } from 'react-firebase-hooks/auth';
 import { auth } from "../firebaseconfig";
 import Login from "../components/Login";
@@ -40,8 +42,23 @@ function AuthenticatedPage({ Component, pageProps }) {
 }
 
 function MyApp({ Component, pageProps }) {
+  useEffect(() => {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(error => {
+        console.error('Could not register the service worker.', error);
+      });
+    }
+  }, []);
+
   return (
     <ChakraProvider value={defaultSystem}>
+      <Head>
+        <meta name="theme-color" content="#1e293b" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <link rel="manifest" href="/manifest.json" />
+        <link rel="icon" type="image/png" sizes="192x192" href="/icons/comms-mark.png" />
+        <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+      </Head>
       <ClientOnly fallback={<SessionLoading />}>
         <AuthenticatedPage Component={Component} pageProps={pageProps} />
         <Toasts />

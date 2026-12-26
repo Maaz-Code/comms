@@ -1,7 +1,8 @@
 import { Box, Button, Dialog, Flex, IconButton, Image, Portal, Spinner, Text } from "@chakra-ui/react";
-import { Clock, Download, Eye, EyeOff, FileText, Film, ImageIcon, Infinity as Forever, Music, Paperclip, X } from "lucide-react";
+import { Clock, Download, Eye, EyeOff, FileText, Film, ImageIcon, Infinity as Forever, Mic, Music, Paperclip, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { auth } from "../firebaseconfig";
+import { AudioPlayer, VoiceRecorder } from "./Audio";
 import {
     attachmentErrorMessage, attachmentsEnabled, downloadAttachment, fileAvailability,
     fileError, fileSize, limits, mediaType,
@@ -26,7 +27,8 @@ function FileName({ name }) {
 }
 
 function FileInfo({ file, type, time, previewButton, expired }) {
-    const Icon = { image: ImageIcon, video: Film, audio: Music }[type.split("/")[0]] ?? FileText;
+    const voiceNote = type.startsWith("audio/") && file.name.startsWith("voice-note-");
+    const Icon = voiceNote ? Mic : { image: ImageIcon, video: Film, audio: Music }[type.split("/")[0]] ?? FileText;
     return (
         <Flex gap={3} align="center" minW={0} opacity={expired ? 0.65 : 1}>
             <Icon size={22} style={{ flexShrink: 0 }} />
@@ -52,7 +54,7 @@ function Preview({ file, type, name, height = "45dvh" }) {
     }, [file]);
     if (type.startsWith("image/")) return <Image ref={show} alt={name} fit="contain" maxH={height} rounded="lg" />;
     if (type.startsWith("video/")) return <video ref={show} aria-label={name} controls playsInline style={{ maxHeight: height }} />;
-    if (type.startsWith("audio/")) return <audio ref={show} aria-label={name} controls style={{ width: "100%" }} />;
+    if (type.startsWith("audio/")) return <AudioPlayer file={file} name={name} />;
     return null;
 }
 
@@ -61,6 +63,7 @@ export function AttachmentPicker({ chat }) {
     const { editAttachment, send } = useChats();
     const { permanent, sending, uploadedId } = chat.draft ?? {};
     const [localPreview, setLocalPreview] = useState(null);
+    const [recording, setRecording] = useState(false);
     const file = chat.draft?.file ?? localPreview;
     const [open, setOpen] = useState(false);
     const change = changes => editAttachment(chat.id, changes);
@@ -86,9 +89,21 @@ export function AttachmentPicker({ chat }) {
             <input type="file" hidden ref={input} onChange={choose} />
             <IconButton aria-label={file ? "Review attachment" : "Attach file"} variant="ghost" type="button"
                 title={attachmentsEnabled ? "Attach file" : "Attach file (local preview only)"}
-                disabled={!!sending} onClick={() => file ? setOpen(true) : input.current.click()}>
+                disabled={!!sending || recording} onClick={() => file ? setOpen(true) : input.current.click()}>
                 <Paperclip size={19} />
             </IconButton>
+            <VoiceRecorder
+                disabled={!!file || !!sending}
+                onRecordingChange={setRecording}
+                onError={message => change({ error: message })}
+                onRecorded={recorded => {
+                    const error = fileError(recorded);
+                    if (error) return change({ error });
+                    if (attachmentsEnabled) change({ file: recorded, permanent: false, uploadedId: null });
+                    else setLocalPreview(recorded);
+                    setOpen(true);
+                }}
+            />
             {file && <Dialog.Root open={open} onOpenChange={event => { if (!event.open) close(); }} placement="center" scrollBehavior="inside">
                 <Portal>
                     <Dialog.Backdrop />
