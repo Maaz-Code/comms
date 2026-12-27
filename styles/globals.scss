@@ -24,6 +24,19 @@
     from { stroke-dashoffset: 1; }
 }
 
+.login-screen {
+    position: relative;
+    min-height: 100dvh;
+    background: #B9D0EC;
+}
+
+.area {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+}
+
 .circles{
     position: absolute;
     top: 0;

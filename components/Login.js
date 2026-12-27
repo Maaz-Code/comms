@@ -179,7 +179,7 @@ export default function Login({ user, sessionError, setLinking }) {
 
     return (
         <motion.div
-            className={present ? undefined : "login-exit"}
+            className={present ? "login-screen" : "login-screen login-exit"}
             inert={!present}
             exit={{ opacity: reducedMotion ? 0 : [1, 1, 0] }}
             transition={reducedMotion ? { duration: 0 } : { duration: 0.32, times: [0, 0.5, 1] }}
@@ -197,7 +197,7 @@ export default function Login({ user, sessionError, setLinking }) {
                     ))}
                 </ul>
             </div>
-            <Center minH="100dvh" px={4} bgColor="#B9D0EC" position="relative">
+            <Center minH="100dvh" px={4} bgColor="transparent" position="relative">
                 <Flex flexDirection="column" align="center" position="relative" maxW="full">
                     <Text className="headerText">
                         Comms

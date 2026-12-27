@@ -1,6 +1,6 @@
 {
   "name": "comms",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "private": true,
   "packageManager": "npm@11.19.1",
   "scripts": {
@@ -13,20 +13,20 @@
   },
   "dependencies": {
     "@chakra-ui/react": "^3.38.0",
-    "@vercel/blob": "^3.0.0",
-    "firebase": "^13.4.0",
+    "@vercel/blob": "^3.0.1",
+    "firebase": "^13.5.1",
     "firebase-admin": "^14.7.0",
     "framer-motion": "^14.14.0",
-    "lucide-react": "^1.78.0",
+    "lucide-react": "^1.96.0",
     "mime": "^4.1.2",
-    "next": "^16.4.6",
+    "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-firebase-hooks": "^5.1.1",
-    "sass": "^1.108.2"
+    "sass": "^1.109.0"
   },
   "devDependencies": {
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.4.6"
+    "eslint-config-next": "^16.5.3"
   }
 }

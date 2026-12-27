@@ -1,10 +1,10 @@
 import { Avatar, Button, Center, Flex, Heading, IconButton, Input, Spinner, Text } from "@chakra-ui/react";
 import { collection, orderBy, query, Timestamp } from "firebase/firestore";
-import { ArrowLeft, MessageSquare, Send } from "lucide-react";
+import { ArrowLeft, Check, Copy, MessageSquare, Send } from "lucide-react";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { useCollection } from "react-firebase-hooks/firestore";
 import Sidebar from "../../components/Sidebar";
 import { auth, db } from "../../firebaseconfig";
@@ -34,7 +34,8 @@ function MessageTime({ timestamp, today }) {
     }
 
     return (
-        <Text as="time" dateTime={sentAt.toISOString()} alignSelf="flex-end" fontSize="xs" opacity={0.85}>
+        <Text as="time" dateTime={sentAt.toISOString()} alignSelf="flex-end" fontSize="xs" opacity={0.85}
+            whiteSpace="nowrap" flexShrink={0}>
             {formatter.format(sentAt)}
         </Text>
     );
@@ -60,16 +61,15 @@ function EmptyChat({ chat }) {
 function Composer({ chat }) {
     const { editDraft, send, composer } = useChats();
     const { text = "", sending, error, file } = chat.draft ?? {};
-    const hadFile = useRef(false);
 
-    // Each conversation has its own composer. Ignore uploads finishing in other chats.
+    // Focus the composer on desktop without opening the mobile keyboard.
     useEffect(() => {
         const input = composer.current;
-        if (hadFile.current && !file && input && document.activeElement === document.body) {
+        const desktop = window.matchMedia("(min-width: 48em)").matches;
+        if (desktop && !file && input && document.activeElement === document.body) {
             input.focus({ preventScroll: true });
             input.setSelectionRange(input.value.length, input.value.length);
         }
-        hadFile.current = !!file;
     }, [file, composer]);
 
     return (
@@ -83,7 +83,6 @@ function Composer({ chat }) {
             <Flex align="center" gap={2}>
                 <Input
                     ref={composer}
-                    autoFocus
                     aria-label="Message"
                     placeholder={file ? "Send or remove the file first" : "Type a message…"}
                     disabled={!!file}
@@ -107,43 +106,121 @@ function Composer({ chat }) {
     );
 }
 
-const History = memo(function History({ snapshot, email }) {
+function MessageBubble({ message, email, today, animatedMessageId }) {
+    const [copied, setCopied] = useState(false);
+    const [copyFailed, setCopyFailed] = useState(false);
+    const resetCopyState = useRef(null);
+    const { sender, text, timestamp, attachment } = message.data({ serverTimestamps: "estimate" });
+    useEffect(() => () => clearTimeout(resetCopyState.current), []);
+    if (typeof text !== "string") return null;
+
+    const time = <MessageTime timestamp={timestamp} today={today} />;
+    const fromMe = typeof sender === "string" && sender.toLowerCase() === email.toLowerCase();
+    const compactText = !attachment && !text.includes("\n") && Array.from(text).length <= 24;
+    const sentAt = timestamp instanceof Timestamp ? timestamp.toDate() : null;
+    const isToday = sentAt && !Number.isNaN(sentAt.getTime()) && sentAt.toDateString() === today.toDateString();
+    const copy = !attachment && text && (
+        <IconButton
+            type="button"
+            size="2xs"
+            minW="24px"
+            h="24px"
+            variant="ghost"
+            color="fg.muted"
+            aria-label={copied ? "Message copied" : copyFailed ? "Could not copy message" : "Copy message"}
+            title={copied ? "Copied" : copyFailed ? "Copy failed" : "Copy message"}
+            onClick={async () => {
+                clearTimeout(resetCopyState.current);
+                setCopied(false);
+                setCopyFailed(false);
+                try {
+                    await navigator.clipboard.writeText(text);
+                    setCopied(true);
+                    resetCopyState.current = setTimeout(() => setCopied(false), 900);
+                } catch {
+                    setCopyFailed(true);
+                    resetCopyState.current = setTimeout(() => setCopyFailed(false), 1600);
+                }
+            }}
+        >
+            {copied ? <Check size={15} /> : <Copy size={14} />}
+        </IconButton>
+    );
+
+    const bubble = (
+        <Flex
+            direction={{ base: compactText && isToday ? "row" : "column", md: compactText ? "row" : "column" }}
+            alignItems={{ base: compactText && isToday ? "flex-end" : undefined, md: compactText ? "flex-end" : undefined }}
+            gap={1}
+            bg={fromMe ? "#1E293B" : "bg.muted"}
+            color={fromMe ? "white" : "fg"}
+            borderRadius="lg"
+            minW={0}
+            maxW="85%"
+            px={3}
+            py={2}
+        >
+            {attachment && (attachmentsEnabled
+                ? <AttachmentMessage time={time} file={attachment} chatId={message.ref.parent.parent.id} id={message.id} fromMe={fromMe} />
+                : <Text fontSize="sm">File sharing is unavailable.</Text>)}
+            {text && <Text minW={0} overflowWrap="anywhere" whiteSpace="pre-wrap">{text}</Text>}
+            {(!attachment || !attachmentsEnabled) && time}
+        </Flex>
+    );
+
+    return (
+        <Flex
+            className={message.id === animatedMessageId ? "message-rise" : undefined}
+            w="100%"
+            align="center"
+            justify={fromMe ? "flex-end" : "flex-start"}
+            gap={1}
+        >
+            {fromMe && copy}
+            {bubble}
+            {!fromMe && copy}
+        </Flex>
+    );
+}
+
+const History = memo(function History({ snapshot, email, animatedMessageId }) {
     const today = new Date();
-    return snapshot?.docs.map(message => {
-        const { sender, text, timestamp, attachment } = message.data();
-        if (typeof text !== "string") return null;
-        const time = !message.metadata.hasPendingWrites && <MessageTime timestamp={timestamp} today={today} />;
-        const fromMe = typeof sender === "string" && sender.toLowerCase() === email.toLowerCase();
-        return (
-            <Flex
-                key={message.id}
-                alignSelf={fromMe ? "flex-end" : "flex-start"}
-                direction="column"
-                gap={1}
-                bg={fromMe ? "#1E293B" : "bg.muted"}
-                color={fromMe ? "white" : "fg"}
-                borderRadius="lg"
-                maxW="85%"
-                px={3}
-                py={2}
-            >
-                {attachment && (attachmentsEnabled
-                    ? <AttachmentMessage time={time} file={attachment} chatId={message.ref.parent.parent.id} id={message.id} fromMe={fromMe} />
-                    : <Text fontSize="sm">File sharing is unavailable.</Text>)}
-                {text && <Text overflowWrap="anywhere" whiteSpace="pre-wrap">{text}</Text>}
-                {(!attachment || !attachmentsEnabled) && time}
-            </Flex>
-        );
-    });
+    return snapshot?.docs.map(message => (
+        <MessageBubble key={message.id} message={message} email={email} today={today} animatedMessageId={animatedMessageId} />
+    ));
 });
 
 function Messages({ chat, email }) {
     const list = useRef(null);
     const nearBottom = useRef(true);
+    const hasInitialSnapshot = useRef(false);
+    const startedAsDraft = useRef(!chat.saved);
+    const [animatedMessageId, setAnimatedMessageId] = useState(null);
     const messages = chat.saved ? collection(db, "chats", chat.id, "messages") : null;
     const [snapshot, loading, error] = useCollection(messages && query(messages, orderBy("timestamp")));
     const lastMessage = snapshot?.docs.at(-1);
     const lastMessageKey = lastMessage && `${lastMessage.id}:${lastMessage.metadata.hasPendingWrites}`;
+
+    useEffect(() => {
+        if (!snapshot) return;
+        let frame;
+        if (!hasInitialSnapshot.current) {
+            hasInitialSnapshot.current = true;
+            if (startedAsDraft.current && snapshot.docs.length) {
+                frame = requestAnimationFrame(() => {
+                    setAnimatedMessageId(snapshot.docs[snapshot.docs.length - 1].id);
+                });
+            }
+        } else {
+            const added = snapshot.docChanges().filter(change => change.type === "added");
+            if (added.length) {
+                frame = requestAnimationFrame(() => {
+                    setAnimatedMessageId(added[added.length - 1].doc.id);
+                });
+            }
+        }
+        return () => cancelAnimationFrame(frame);
+    }, [snapshot]);
 
     useEffect(() => {
         if (nearBottom.current && list.current) {
@@ -159,7 +236,7 @@ function Messages({ chat, email }) {
     } else if (error) {
         content = <Text role="alert" color="red.600">Couldn’t load messages. Refresh to try again.</Text>;
     } else {
-        content = <History snapshot={snapshot} email={email} />;
+        content = <History snapshot={snapshot} email={email} animatedMessageId={animatedMessageId} />;
     }
 
     return (
@@ -180,6 +257,16 @@ function Messages({ chat, email }) {
                 {content}
             </Flex>
             {!error && <Composer chat={chat} />}
+            <style jsx global>{`
+                @keyframes message-rise {
+                    from { opacity: 0.65; transform: translateY(12px); }
+                    to { opacity: 1; transform: translateY(0); }
+                }
+                .message-rise { animation: message-rise 180ms ease-out both; }
+                @media (prefers-reduced-motion: reduce) {
+                    .message-rise { animation: none; }
+                }
+            `}</style>
         </>
     );
 }

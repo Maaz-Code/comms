@@ -59,9 +59,9 @@ The server uses the [mime package](https://github.com/broofa/mime) to look up st
 ## Sending and receiving text
 
 1. [Chat utilities](../utils/chat.mjs) lowercase and sort the two addresses. The chat ID is the SHA-256 digest of the first address's UTF-8 byte length, a colon and the two concatenated addresses. Either participant derives the same ID. Existing chats retain their original IDs.
-2. The first text send writes the parent chat and message in one batch. [Firestore rules](../firestore.rules) use `getAfter()` to check membership against the parent in that batch. If sending fails, the draft stays available for retry.
+2. The first text send writes the parent chat and message in one batch. [Firestore rules](../firestore.rules) use `getAfter()` to check membership against the parent in that batch. The conversation displays Firestore's estimated local server timestamp while a message is pending, then replaces it with the confirmed timestamp. If sending fails, the draft stays available for retry.
 3. The open conversation listens to messages ordered by timestamp. The sidebar listens to membership changes and the newest message in each saved chat. Drafts appear first, followed by conversations ordered by activity.
-4. [The conversation view](../pages/chat/%5Bid%5D.js) scrolls to new messages when the reader is near the bottom. Readers browsing older messages keep their position.
+4. [The conversation view](../pages/chat/%5Bid%5D.js) scrolls to new messages when the reader is near the bottom. Newly added message bubbles rise into view unless the reader prefers reduced motion. On desktop, short single-line text shows its timestamp inline; longer or multiline text and attachments show it below. On mobile, only short single-line messages from today keep the timestamp inline, while older date/time timestamps, longer text and attachments move below. Text-only messages have a copy control outside the bubble that briefly shows a check after copying. Readers browsing older messages keep their position.
 
 The current implementation loads the full open thread and maintains a latest-message listener per saved chat. Long threads and accounts with many conversations increase Firestore reads. Pagination and a stored last-activity field are possible future improvements.
 
@@ -92,7 +92,7 @@ sequenceDiagram
 
 Every upload starts with automatic expiry. For **Never expire**, the server clears the storage expiry after checking the object. The app checks its own access deadline because physical deletion can happen later. [Attachment cards](../components/Attachment.js) switch to **Expires tomorrow** and **Expires today** at local midnight without reading Firestore again. At the deadline the card stays visible with **File expired** and hides the preview and download controls.
 
-The sidebar and composer use the same draft check. A paperclip marks an unsent attachment. Sending or removing the attachment returns focus to the active conversation's message field and preserves any text draft. Select a shortened filename to expand it. Downloads always use the original name.
+The sidebar and composer use the same draft check. A paperclip marks an unsent attachment. On desktop, sending or removing the attachment returns focus to the active conversation's message field and preserves any text draft. Mobile avoids automatically opening the keyboard. Select a shortened filename to expand it. Downloads always use the original name.
 
 ### Trust and failure boundaries
 
